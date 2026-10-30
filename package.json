@@ -1,0 +1,38 @@
+{
+  "name": "com.fabricadeplugins.waterclean",
+  "version": "1.0.0",
+  "description": "WATER CLEAN",
+  "main": "index.html",
+  "scripts": {
+    "test": "test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/diogenesjup/waterclean.git"
+  },
+  "keywords": [
+    "waterclean"
+  ],
+  "author": "Fabrica de Plugins",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/diogenesjup/waterclean/issues"
+  },
+  "homepage": "https://github.com/diogenesjup/waterclean#readme",
+  "devDependencies": {
+    "cordova-android": "^13.0.0",
+    "cordova-ios": "^7.1.1"
+  },
+  "cordova": {
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "plugins": {
+      "cordova-plugin-android-permissions": {},
+      "cordova-plugin-inappbrowser": {},
+      "cordova-plugin-statusbar": {},
+      "cordova-plugin-ionic-webview": {}
+    }
+  }
+}

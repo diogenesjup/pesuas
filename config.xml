@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- config.xml reference: https://build.phonegap.com/docs/config-xml -->
+<widget xmlns     = "http://www.w3.org/ns/widgets"
+        xmlns:gap = "http://phonegap.com/ns/1.0"
+        id        = "com.fabricadeplugins.waterclean"
+        version   = "1.0.0">
+
+        <!-- LEMBRAR DE MUDAR O APP ID ANTES DE SUBIR O APP NAS LOJAS -->
+
+    <name>Water Clean</name>
+
+    <description>
+        Scan e Conferência de peças de lavanderia
+    </description>
+
+    <author href="https://fabricadeplugins.com.br/" email="contato@fabricadeplugins.com.br">
+        Fabrica de Plugins
+    </author>
+ 
+    <preference name="DisallowOverscroll" value="true" />
+    <preference name="Orientation" value="portrait" />
+    <preference name="StatusBarOverlaysWebView" value="false" />
+    <preference name="StatusBarBackgroundColor" value="#008ad3" />
+
+    <!-- Splashscreen nativa "invisível" (cordova-android 12+ usa a SplashScreen
+         API do Android 12, que não pode ser desligada por completo):
+         ícone animado aponta para um PNG 1x1 transparente e fundo branco,
+         igual ao fundo da nossa splash fake — a transição fica imperceptível.
+         Requer `cordova prepare` / rebuild para entrar na plataforma. -->
+    <preference name="AndroidWindowSplashScreenBackground" value="#008ad3" />
+    <preference name="AndroidWindowSplashScreenIconBackgroundColor" value="#008ad3" />
+    <preference name="AndroidWindowSplashScreenAnimatedIcon" value="res/android/1024x1024.png" />
+    <preference name="AutoHideSplashScreen" value="true" />
+    <preference name="SplashScreenDelay" value="5" />
+    <preference name="FadeSplashScreen" value="false" />
+    <preference name="ShowSplashScreenSpinner" value="false" />
+
+    <plugin name="cordova-plugin-inappbrowser" />
+
+    <platform name="android">
+
+        <preference name="Scheme" value="https" />
+        <preference name="ScrollEnabled" value="true" />
+        <plugin name="cordova-plugin-ionic-webview" />
+
+        <plugin name="cordova-plugin-statusbar" />
+
+        <plugin name="cordova-plugin-printer" />
+        <plugin name="cordova-plugin-x-socialsharing" />
+
+        <preference name="android-gradlePluginVersion" value="8.5.1" />
+        <preference name="android-gradleVersion" value="8.10.2" />
+
+        <preference name="android-minSdkVersion" value="32" />
+        <preference name="android-targetSdkVersion" value="36" />
+
+        <icon density="ldpi" height="36" src="www/assets/images/icones/36.png" width="36" />
+        <icon density="ldpi" height="40" src="www/assets/images/icones/40.png" width="40" />
+        <icon density="mdpi" height="57" src="www/assets/images/icones/57.png" width="57" />
+        <icon density="mdpi" height="64" src="www/assets/images/icones/64.png" width="64" />
+        <icon density="hdpi" height="72" src="www/assets/images/icones/72.png" width="72" />
+        <icon density="xhdpi" height="114" src="www/assets/images/icones/114.png" width="114" />
+        <icon density="xhdpi" height="120" src="www/assets/images/icones/120.png" width="120" />
+        <icon density="xxhdpi" height="144" src="www/assets/images/icones/144.png" width="144" />
+        <icon density="xxhdpi" height="152" src="www/assets/images/icones/152.png" width="152" />
+        <icon density="xxhdpi" height="173" src="www/assets/images/icones/173.png" width="173" />
+        <icon density="xhdpi" height="96" src="www/assets/images/icones/96.png" width="96" />
+        <icon density="xxhdpi" height="180" src="www/assets/images/icones/180.png" width="180" />
+        <icon density="xxxhdpi" height="192" src="www/assets/images/icones/192.png" width="192" />
+        <icon density="xxxhdpi" height="225" src="www/assets/images/icones/225.png" width="225" />
+        <icon density="xxxhdpi" height="320" src="www/assets/images/icones/320.png" width="320" />
+        <icon density="xxxhdpi" height="512" src="www/assets/images/icones/512.png" width="512" />
+        <icon density="xxxhdpi" height="768" src="www/assets/images/icones/768.png" width="768" />
+        <icon density="xxxhdpi" height="960" src="www/assets/images/icones/960.png" width="960" />
+        <icon density="xxxhdpi" height="1024" src="www/assets/images/icones/1024x1024.png" width="1024" />
+
+        <plugin name="cordova-plugin-whitelist" version="1.3.4"  />
+        <access origin="*" />
+        <allow-navigation href="*" />
+        <allow-intent href="*" />
+        <allow-intent href="http://*/*" />
+        <allow-intent href="https://*/*" />
+        <allow-intent href="tel:*" />
+        <allow-intent href="sms:*" />
+        <allow-intent href="mailto:*" />
+        <allow-intent href="geo:*" />
+    
+    </platform>
+    
+    <platform name="ios">
+        <splash src="www/assets/images/icones/1024x1024.png" />
+
+        <preference name="deployment-target" value="15.0" />
+        <preference name="WKWebViewOnly" value="true" />
+
+        <preference name="CFBundleDisplayName" value="Water Clean" />
+        <preference name="DevelopmentTeam" value="448W4W2338" />
+        
+        <allow-intent href="itms:*" />
+        <allow-intent href="itms-apps:*" />
+        <preference name="target-device" value="handset" />
+
+        <icon density="ldpi" height="36" src="www/assets/images/icones/36.png" width="36" />
+        <icon density="ldpi" height="40" src="www/assets/images/icones/40.png" width="40" />
+        <icon density="mdpi" height="57" src="www/assets/images/icones/57.png" width="57" />
+        <icon density="mdpi" height="64" src="www/assets/images/icones/64.png" width="64" />
+        <icon density="hdpi" height="72" src="www/assets/images/icones/72.png" width="72" />
+        <icon density="xhdpi" height="114" src="www/assets/images/icones/114.png" width="114" />
+        <icon density="xhdpi" height="120" src="www/assets/images/icones/120.png" width="120" />
+        <icon density="xxhdpi" height="144" src="www/assets/images/icones/144.png" width="144" />
+        <icon density="xxhdpi" height="152" src="www/assets/images/icones/152.png" width="152" />
+        <icon density="xxhdpi" height="173" src="www/assets/images/icones/173.png" width="173" />
+        <icon density="xhdpi" height="96" src="www/assets/images/icones/96.png" width="96" />
+        <icon density="xxhdpi" height="180" src="www/assets/images/icones/180.png" width="180" />
+        <icon density="xxxhdpi" height="192" src="www/assets/images/icones/192.png" width="192" />
+        <icon density="xxxhdpi" height="225" src="www/assets/images/icones/225.png" width="225" />
+        <icon density="xxxhdpi" height="320" src="www/assets/images/icones/320.png" width="320" />
+        <icon density="xxxhdpi" height="512" src="www/assets/images/icones/512.png" width="512" />
+        <icon density="xxxhdpi" height="768" src="www/assets/images/icones/768.png" width="768" />
+        <icon density="xxxhdpi" height="960" src="www/assets/images/icones/960.png" width="960" />
+
+        <icon height="20" src="www/assets/images/icones/20.png" width="20" />
+        <icon height="29" src="www/assets/images/icones/29.png" width="29" />
+        <icon height="58" src="www/assets/images/icones/58.png" width="58" />
+        <icon height="87" src="www/assets/images/icones/87.png" width="87" />
+        <icon height="60" src="www/assets/images/icones/60.png" width="60" />
+        <icon height="80" src="www/assets/images/icones/80.png" width="80" />
+        <icon height="76" src="www/assets/images/icones/76.png" width="76" />
+        <icon height="167" src="www/assets/images/icones/167.png" width="167" />
+
+        <icon density="xxxhdpi" height="1024" src="www/assets/images/icones/1024x1024.png" width="1024" />
+
+        <plugin name="cordova-plugin-ionic-webview" spec="^5.0.0" />
+        <plugin name="cordova-plugin-whitelist" spec="^1.3.4" />
+        <plugin name="cordova-plugin-statusbar" spec="^2.4.3" />
+    </platform>
+
+    
+</widget>

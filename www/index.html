@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: gap: https://ssl.gstatic.com 'unsafe-eval' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: http:; media-src *">
+    <meta name="format-detection" content="telephone=no">
+    <meta name="msapplication-tap-highlight" content="no">
+    <meta name="viewport" content="initial-scale=1, width=device-width, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#008ad3">
+    <title>Water Clean · RFID-WC</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Lexend:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+    <!-- Splash fake -->
+    <div id="splash" class="splash">
+        <div class="splash-bubbles">
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div class="splash-center">
+            <div class="splash-logo"><img src="assets/images/logo.png" alt="Water Clean"></div>
+            <div class="splash-title">RFID-WC</div>
+            <div class="splash-sub">Controle e contagem de peças</div>
+        </div>
+        <div class="splash-bottom">
+            <div class="splash-bar"><div class="splash-bar-fill" id="splashFill"></div></div>
+        </div>
+    </div>
+
+    <!-- Tela de autenticação (fora do shell) -->
+    <div id="auth" class="auth hidden"></div>
+
+    <!-- Shell do app -->
+    <div id="app" class="app hidden">
+        <div class="demo-bar" id="demoBar">
+            <span class="ico" data-icon="shield-alert"></span>
+            <span>Modo demonstração · dados salvos apenas neste dispositivo, sem sincronização com servidor</span>
+        </div>
+        <header class="appbar">
+            <button class="appbar-brand" data-nav="inicio" aria-label="Início">
+                <span class="appbar-logo"><img src="assets/images/logo.png" alt="Water Clean"></span>
+                <span class="appbar-title">RFID-WC</span>
+            </button>
+            <button class="reader-pill" id="readerPill" data-nav="leitor"></button>
+        </header>
+        <main id="viewport" class="viewport"></main>
+        <nav class="tabbar" id="tabbar">
+            <button data-tab="inicio"><span class="tab-ico" data-icon="home"></span><span>Início</span></button>
+            <button data-tab="leitura"><span class="tab-ico" data-icon="scan"></span><span>Leitura</span></button>
+            <button data-tab="pecas"><span class="tab-ico" data-icon="package"></span><span>Peças</span></button>
+            <button data-tab="clientes"><span class="tab-ico" data-icon="building"></span><span>Clientes</span></button>
+            <button data-tab="mais"><span class="tab-ico" data-icon="menu"></span><span>Mais</span></button>
+        </nav>
+    </div>
+
+    <!-- Camadas de UI -->
+    <div id="toasts" class="toasts"></div>
+    <div id="overlays"></div>
+
+    <script src="cordova.js"></script>
+
+    <script src="js/config.js"></script>
+    <script src="js/icons.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/seed.js"></script>
+    <script src="js/store.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/rfid.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/router.js"></script>
+
+    <script src="js/screens/login.js"></script>
+    <script src="js/screens/inicio.js"></script>
+    <script src="js/screens/leitura.js"></script>
+    <script src="js/screens/sessao.js"></script>
+    <script src="js/screens/pecas.js"></script>
+    <script src="js/screens/vincular.js"></script>
+    <script src="js/screens/clientes.js"></script>
+    <script src="js/screens/mais.js"></script>
+    <script src="js/screens/historico.js"></script>
+    <script src="js/screens/relatorios.js"></script>
+    <script src="js/screens/leitor.js"></script>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
