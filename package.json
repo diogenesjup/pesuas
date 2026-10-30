@@ -8,7 +8,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/diogenesjup/waterclean.git"
+    "url": "git+https://github.com/diogenesjup/mercado.git"
   },
   "keywords": [
     "waterclean"
@@ -16,9 +16,9 @@
   "author": "Fabrica de Plugins",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/diogenesjup/waterclean/issues"
+    "url": "https://github.com/diogenesjup/mercado/issues"
   },
-  "homepage": "https://github.com/diogenesjup/waterclean#readme",
+  "homepage": "https://github.com/diogenesjup/mercado#readme",
   "devDependencies": {
     "cordova-android": "^13.0.0",
     "cordova-ios": "^7.1.1"
