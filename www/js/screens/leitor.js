@@ -39,13 +39,23 @@ Screens.register('leitor', {
                         <div style="font-weight:700;font-size:15px">${U.esc(drv.label)}</div>
                         <div class="muted" style="font-size:13.5px">${U.esc(st.deviceName || (on ? '' : 'Nenhum leitor conectado'))}</div>
                     </div>
-                    <span class="badge ${on ? 'badge-success' : busy ? 'badge-info' : 'badge-muted'}">${on ? 'Conectado' : busy ? 'Conectando' : 'Desconectado'}</span>
+                    ${(() => {
+                        // modo teclado: o app não "vê" o pareamento, só sabe que funciona quando chega uma leitura
+                        if (on && st.mode === 'hid') return st.verified ? '<span class="badge badge-success">Recebendo</span>' : '<span class="badge badge-info">Escutando</span>';
+                        return `<span class="badge ${on ? 'badge-success' : busy ? 'badge-info' : 'badge-muted'}">${on ? 'Conectado' : busy ? 'Conectando' : 'Desconectado'}</span>`;
+                    })()}
                 </div>
                 ${st.error ? `<div class="alert-box alert-warning mt-16">${Icon('bluetooth-off')}<p>${U.esc(st.error)}</p></div>` : ''}
                 <div class="last-data">
                     <small>Último dado recebido</small>
-                    <div class="mono">${st.last ? U.esc(st.last.epc) + ' <span class="muted">(' + (st.last.valid ? 'RFID' : 'inválido') + ', ' + U.fmtTime(st.last.ts, true) + ')</span>' : '—'}</div>
+                    <div class="mono">${(() => {
+                        const raw = st.lastRaw, last = st.last;
+                        if (raw && (!last || raw.ts >= last.ts)) return U.esc(raw.raw) + ' <span class="muted">(' + U.fmtTime(raw.ts, true) + ')</span>';
+                        if (last) return U.esc(last.epc) + ' <span class="muted">(' + (last.valid ? 'RFID' : 'inválido') + ', ' + U.fmtTime(last.ts, true) + ')</span>';
+                        return '—';
+                    })()}</div>
                 </div>
+                ${on && st.mode === 'hid' && !st.verified ? `<div class="alert-box alert-info mb-12">${Icon('info')}<p>O app está escutando, mas ainda não recebeu nada do R12. Pareado no Bluetooth não garante que o texto chega: use a <b>Calibração</b> para testar.</p></div>` : ''}
                 <div class="btn-grid">
                     <button class="btn btn-primary" data-a="connect" ${on || busy ? 'disabled' : ''}>${Icon('plug')}<span>Conectar</span></button>
                     <button class="btn btn-ghost" data-a="disconnect" ${!on ? 'disabled' : ''}>${Icon('unplug')}<span>Desconectar</span></button>

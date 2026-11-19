@@ -855,3 +855,25 @@ ol.steps { margin: 0; padding-left: 20px; line-height: 1.6; font-size: 13.5px; }
 .calib-help summary b { flex: 1; font-weight: 600; }
 .calib-help .chev { transition: transform .2s; color: var(--muted); }
 .calib-help[open] .chev { transform: rotate(180deg); }
+
+.capture-area { resize: none; height: 50px; min-height: 50px; padding-top: 14px; padding-bottom: 0; line-height: 20px; overflow: hidden; white-space: nowrap; }
+
+/* diagnóstico do leitor */
+.diag-tests { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.diag-test { display: flex; gap: 12px; align-items: center; text-align: left; padding: 12px 14px; border-radius: 13px; border: 1.5px solid var(--border); background: var(--surface); transition: all .2s; }
+.diag-test > .icon { color: var(--primary); width: 20px; height: 20px; }
+.diag-test b { display: block; font-size: 13.5px; font-weight: 600; }
+.diag-test small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+.diag-test.active { border-color: var(--primary); background: var(--primary-50); box-shadow: 0 0 0 3px rgba(0, 138, 211, .12); }
+.diag-toggle { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 13px; background: var(--surface-2); border: 1px solid var(--border); cursor: pointer; }
+.diag-toggle input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--primary); flex-shrink: 0; }
+.diag-toggle b { display: block; font-size: 13.5px; font-weight: 600; }
+.diag-toggle small { display: block; color: var(--muted); font-size: 12px; }
+.diag-status { display: flex; flex-wrap: wrap; gap: 6px; }
+.diag-status .chip { height: 28px; font-size: 11.5px; font-weight: 500; }
+.diag-status .chip b { font-weight: 700; }
+.diag-status .chip.warn { border-color: var(--warning-bd); background: var(--warning-bg); color: var(--warning); }
+.diag-log { background: #0f1d33; color: #cfe3ff; border-radius: 12px; padding: 10px 12px; font-family: var(--font-mono); font-size: 11px; line-height: 1.55; max-height: 240px; overflow-y: auto; word-break: break-all; user-select: text; -webkit-user-select: text; }
+.diag-log .ok { color: #4ade80; font-weight: 500; }
+.diag-log .sep { color: #fbbf24; }
+.diag-log .muted { color: #8aa0bf; }

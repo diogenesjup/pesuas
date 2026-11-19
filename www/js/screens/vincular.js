@@ -35,7 +35,7 @@ Screens.register('vincular', {
                     <label style="display:flex;gap:8px;align-items:center">${Icon('keyboard')} Campo de captura do leitor (modo teclado)</label>
                     <div class="capture" id="vCapWrap">
                         <span class="input-ico" style="position:absolute;left:14px;top:15px;color:var(--muted)">${Icon('scan')}</span>
-                        <input class="input input-mono" id="vCap" data-hid-capture="1" placeholder="Toque aqui e dispare o leitor (terminador Enter)" autocomplete="off" autocapitalize="characters">
+                        <textarea class="input input-mono capture-area" rows="1" data-hid-capture="1" inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" id="vCap" placeholder="Toque aqui e dispare o leitor"></textarea>
                     </div>
                 </div>
                 <button class="btn btn-ghost btn-block" id="vRead">${Icon('radio')}<span>Ler com o leitor RFID</span></button>

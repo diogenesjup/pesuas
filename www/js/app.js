@@ -72,7 +72,7 @@ window.App = (function () {
         if (!pill) return;
         const map = {
             connected: st.inventory ? ['reading', 'radio', 'Lendo…']
-                : st.mode === 'hid' ? ['connected', 'radio', st.verified ? 'R12 ativo' : 'R12 pronto']
+                : st.mode === 'hid' ? ['connected', 'radio', st.verified ? 'R12 ativo' : 'Aguardando R12']
                     : ['connected', 'radio', 'Conectado'],
             connecting: ['connecting', 'refresh', 'Conectando'],
             disconnected: ['', 'bluetooth-off', 'Desconectado'],

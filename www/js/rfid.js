@@ -87,64 +87,151 @@ window.Reader = (function () {
      * Pareado no Bluetooth do Android (ou com o receptor USB num cabo OTG), cada etiqueta
      * lida chega como uma rajada de teclas muito rápida seguida de Enter.
      *
-     * Diferenciamos leitor x pessoa pela velocidade: teclas com menos de HID_MAX_GAP_MS
-     * entre si são uma leitura. Sem Enter, a leitura é encerrada após HID_IDLE_FLUSH_MS.
+     * O texto pode chegar por dois caminhos, e escutamos os dois:
+     *   - "tecla": eventos keydown no documento (nenhum campo focado). Leitor x pessoa é
+     *     separado pela velocidade (HID_MAX_GAP_MS). Teclas "Unidentified" (código 229,
+     *     comum no Android) são traduzidas pelo keyCode quando possível.
+     *   - "campo": o texto é digitado num campo marcado com data-hid-capture. No Android o
+     *     teclado do sistema (IME) costuma esconder as teclas, então lemos o conteúdo do
+     *     campo nos eventos "input". Use um <textarea>: o Enter vira quebra de linha.
+     * Sem Enter, a leitura é encerrada após HID_IDLE_FLUSH_MS sem novas teclas.
      */
+    const DEBUG_EVENTS = ['keydown', 'keyup', 'keypress', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'paste'];
+
     const hid = {
         id: 'hid',
         label: 'Leitor R12 (Bluetooth / receptor USB)',
         desc: 'O R12 funciona como teclado: cada etiqueta lida é “digitada” seguida de Enter. Pareie no Bluetooth do Android ou use o receptor USB com cabo OTG.',
-        buf: '', first: 0, last: 0, gaps: [], timer: null, handler: null,
+        buf: '', last: 0, gaps: [], timer: null, source: null, field: null, handlers: null,
 
-        reset() { this.buf = ''; this.gaps = []; clearTimeout(this.timer); },
+        /** Modo tolerante: aceita teclas mais lentas (Bluetooth instável, leitor configurado devagar). */
+        get tolerant() { return !!Store.read('hidTolerante', false); },
+        limits() {
+            const C = CONFIG.RFID, t = this.tolerant;
+            return { maxGap: t ? 600 : C.HID_MAX_GAP_MS, idle: t ? 800 : C.HID_IDLE_FLUSH_MS, min: C.HID_MIN_CHARS };
+        },
+
+        reset() { this.buf = ''; this.gaps = []; this.source = null; clearTimeout(this.timer); },
+
+        armTimer(ms) {
+            clearTimeout(this.timer);
+            this.timer = setTimeout(() => this.flush('timeout'), ms);
+        },
 
         flush(terminator) {
             clearTimeout(this.timer);
-            const raw = this.buf;
-            const gaps = this.gaps;
+            const raw = this.buf.replace(/[\r\n\t]+/g, '').trim();
+            const gaps = this.gaps, source = this.source;
+            if (this.field) { this.field.value = ''; this.field = null; }
             this.reset();
-            if (raw.length < CONFIG.RFID.HID_MIN_CHARS) return;
-            const avg = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0;
+            if (raw.length < this.limits().min) return;
+            const avg = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null;
             state.verified = true;
-            emit('raw', { raw, terminator, avgGap: avg, ts: Date.now() });
+            state.lastRaw = { raw, ts: Date.now(), source };
+            emit('raw', { raw, terminator, avgGap: avg, source, ts: Date.now() });
+            emit('status', Object.assign({}, state));
             if (!state.inventory) return;
-            emitTag({ epc: extractEpc(raw), raw, meta: { terminator, avgGap: Math.round(avg * 10) / 10, chars: raw.length } }, 'hid');
+            emitTag({ epc: extractEpc(raw), raw, meta: { terminator, source, avgGap: avg === null ? null : Math.round(avg * 10) / 10, chars: raw.length } }, 'hid');
+        },
+
+        pushKey(ch) {
+            const now = performance.now(), L = this.limits();
+            if (this.buf && (this.source !== 'tecla' || now - this.last > L.maxGap)) this.reset();
+            if (this.buf) this.gaps.push(now - this.last);
+            this.buf += ch;
+            this.last = now;
+            this.source = 'tecla';
+            this.armTimer(L.idle);
+        },
+
+        onKeyDown(e) {
+            if (e.ctrlKey || e.altKey || e.metaKey) return;
+            const t = e.target;
+            const isField = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+            const capture = isField && t.dataset && t.dataset.hidCapture;
+            const enter = e.key === 'Enter' || e.key === 'Tab' || e.keyCode === 13 || e.keyCode === 9;
+
+            if (capture) {
+                // o texto entra no campo e é lido no evento "input"; aqui só tratamos o Enter
+                if (enter) {
+                    e.preventDefault();
+                    if (t.value.trim()) { this.buf = t.value; this.field = t; this.source = 'campo'; }
+                    if (this.buf) this.flush(e.key === 'Tab' || e.keyCode === 9 ? 'Tab' : 'Enter');
+                }
+                return;
+            }
+            if (isField) return;                       // a pessoa está digitando em outro campo
+
+            if (enter) {
+                if (this.buf) { e.preventDefault(); this.flush(e.key === 'Tab' || e.keyCode === 9 ? 'Tab' : 'Enter'); }
+                return;
+            }
+            const ch = keyChar(e);
+            if (ch) this.pushKey(ch);
+        },
+
+        onInput(e) {
+            const t = e.target;
+            if (!t || !t.dataset || !t.dataset.hidCapture) return;
+            const v = t.value;
+            const nl = v.search(/[\r\n]/);
+            this.field = t;
+            this.source = 'campo';
+            if (nl >= 0) {                               // textarea: o Enter do leitor virou quebra de linha
+                this.buf = v.slice(0, nl);
+                const rest = v.slice(nl + 1).replace(/^[\r\n]+/, '');
+                this.flush('Enter');
+                if (rest) { t.value = rest; this.buf = rest; this.field = t; this.source = 'campo'; this.armTimer(Math.max(300, this.limits().idle)); }
+                return;
+            }
+            const now = performance.now();
+            if (this.buf) this.gaps.push(now - this.last);
+            this.last = now;
+            this.buf = v;
+            this.armTimer(Math.max(300, this.limits().idle));
         },
 
         async connect() {
-            await U.sleep(300);
-            const C = CONFIG.RFID;
-            this.handler = e => {
-                if (e.ctrlKey || e.altKey || e.metaKey) return;
-                const t = e.target;
-                const capture = t && t.dataset && t.dataset.hidCapture;
-                // Em campos comuns a pessoa está digitando: não interferimos
-                if (!capture && t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-
-                const now = performance.now();
-                if (e.key === C.HID_TERMINATOR || e.key === 'Tab') {
-                    if (this.buf) { e.preventDefault(); this.flush(e.key); }
-                    return;
-                }
-                if (e.key.length !== 1) return;
-                if (capture) e.preventDefault();          // o campo de captura não acumula texto
-                if (this.buf && now - this.last > C.HID_MAX_GAP_MS) this.reset();
-                if (this.buf) this.gaps.push(now - this.last);
-                this.buf += e.key;
-                this.last = now;
-                clearTimeout(this.timer);
-                this.timer = setTimeout(() => this.flush('timeout'), C.HID_IDLE_FLUSH_MS);
+            await U.sleep(200);
+            const debug = e => emit('hid-debug', {
+                type: e.type, key: e.key, code: e.code, keyCode: e.keyCode, data: e.data,
+                inputType: e.inputType, target: describe(e.target), t: performance.now()
+            });
+            this.handlers = {
+                keydown: e => { debug(e); this.onKeyDown(e); },
+                input: e => { debug(e); this.onInput(e); }
             };
-            document.addEventListener('keydown', this.handler, true);
+            DEBUG_EVENTS.forEach(type => {
+                const fn = this.handlers[type] || debug;
+                this.handlers[type] = fn;
+                document.addEventListener(type, fn, true);
+            });
             return { name: 'R12 · modo teclado' };
         },
         async disconnect() {
-            if (this.handler) document.removeEventListener('keydown', this.handler, true);
-            this.handler = null; this.reset();
+            if (this.handlers) Object.keys(this.handlers).forEach(type => document.removeEventListener(type, this.handlers[type], true));
+            this.handlers = null; this.reset();
         },
         startInventory() { }, stopInventory() { },
         async test() { return 'Aperte o gatilho do R12 apontando para uma etiqueta: a leitura deve aparecer na tela.'; }
     };
+
+    /** Caractere de um keydown. No Android a tecla pode vir como "Unidentified": usamos o keyCode. */
+    function keyChar(e) {
+        if (e.key && e.key.length === 1) return e.key;
+        const k = e.keyCode || e.which;
+        if (k >= 48 && k <= 57) return String.fromCharCode(k);          // 0-9
+        if (k >= 65 && k <= 90) return String.fromCharCode(k);          // A-Z
+        if (k >= 96 && k <= 105) return String(k - 96);                 // teclado numérico
+        return null;
+    }
+
+    function describe(el) {
+        if (!el || el === document || el === window) return 'documento';
+        if (el === document.body) return 'página';
+        const tag = (el.tagName || '').toLowerCase();
+        return tag + (el.id ? '#' + el.id : '') + (el.dataset && el.dataset.hidCapture ? ' (captura)' : '');
+    }
 
     /** Do texto recebido, pega a maior sequência hexadecimal (o EPC). Se não houver, devolve o texto limpo. */
     function extractEpc(raw) {
@@ -252,6 +339,11 @@ window.Reader = (function () {
         inject(tag, source) { emitTag(Object.assign({}, tag, tag.raw === undefined ? { epc: extractEpc(tag.epc), raw: tag.epc } : {}), source || 'manual'); },
 
         extractEpc,
+
+        /** Modo tolerante do R12: aceita teclas mais espaçadas (útil se as leituras chegam cortadas). */
+        get hidTolerant() { return hid.tolerant; },
+        setHidTolerant(v) { Store.write('hidTolerante', !!v); hid.reset(); },
+        hidLimits() { return hid.limits(); },
 
         randomTag: o => simulated.randomTag(o),
 

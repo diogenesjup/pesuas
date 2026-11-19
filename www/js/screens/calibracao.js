@@ -18,9 +18,25 @@ Screens.register('calibracao', {
 
             <div class="capture mt-12" id="cbCapWrap">
                 <span class="input-ico" style="position:absolute;left:14px;top:15px;color:var(--muted)">${Icon('keyboard')}</span>
-                <input class="input" id="cbCap" data-hid-capture="1" inputmode="none" autocomplete="off" placeholder="Toque aqui se as leituras não aparecerem">
+                <textarea class="input input-mono capture-area" rows="1" data-hid-capture="1" inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" id="cbCap" placeholder="Toque aqui se as leituras não aparecerem"></textarea>
             </div>
             <div id="cbSim"></div>
+
+            <div class="section-title"><h2>Diagnóstico</h2><button class="link" id="dgCopy">Copiar log</button></div>
+            <div class="card card-pad diag">
+                <p class="hint">Escolha uma forma de captura e aperte o gatilho do R12. Tudo o que o celular entregar ao app aparece no registro abaixo.</p>
+                <div class="diag-tests mt-12">
+                    <button class="diag-test" data-t="campo">${Icon('keyboard')}<span><b>Teste 1 · Campo sem teclado</b><small>Captura padrão: campo invisível ao teclado virtual</small></span></button>
+                    <button class="diag-test" data-t="teclado">${Icon('edit')}<span><b>Teste 2 · Campo com teclado</b><small>Abre o teclado; o texto do R12 aparece no campo</small></span></button>
+                    <button class="diag-test" data-t="global">${Icon('scan')}<span><b>Teste 3 · Sem campo</b><small>Escuta as teclas direto na tela, sem foco em campo</small></span></button>
+                    <button class="diag-test" data-t="simular">${Icon('zap')}<span><b>Teste 4 · Simular rajada</b><small>Confere o app sem o leitor (envia teclas falsas)</small></span></button>
+                </div>
+                <textarea class="input input-mono capture-area mt-12 hidden" rows="1" id="dgKb" data-hid-capture="1" inputmode="text" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Texto do R12 aparece aqui"></textarea>
+                <label class="diag-toggle mt-12"><input type="checkbox" id="dgTol"><span><b>Modo tolerante</b><small>Aceita teclas mais espaçadas (até 600 ms). Ligue se as leituras chegam cortadas.</small></span></label>
+                <div class="diag-status mt-12" id="dgStatus"></div>
+                <div class="diag-log mt-8" id="dgLog"></div>
+                <div class="alert-box alert-info mt-12">${Icon('info')}<p>Se <b>nenhum evento</b> aparecer ao apertar o gatilho, o celular não está recebendo nada do R12. Abra o app de Notas, toque numa nota e aperte o gatilho: se o código também não aparecer lá, ajuste o R12 pelo manual (Normal mode, USB HID Mode, idioma United States) antes de testar o app.</p></div>
+            </div>
 
             <div class="section-title"><h2>Última leitura</h2></div>
             <div id="cbLast"></div>
@@ -84,6 +100,101 @@ Screens.register('calibracao', {
         cap.onfocus = () => $('#cbCapWrap').classList.add('listening');
         cap.onblur = () => $('#cbCapWrap').classList.remove('listening');
         if (Reader.mode === 'hid') setTimeout(() => cap.focus({ preventScroll: true }), 400);
+
+        // ---------------------------------------------------------- diagnóstico
+        const log = [];                 // eventos crus do teclado/campo
+        let lastEvT = null, testAtivo = 'campo', rawCount = 0;
+        const kb = $('#dgKb');
+        const tol = $('#dgTol');
+        tol.checked = Reader.hidTolerant;
+        tol.onchange = () => { Reader.setHidTolerant(tol.checked); UI.toast(tol.checked ? 'Modo tolerante ligado.' : 'Modo tolerante desligado.', 'info'); renderDiag(); };
+
+        const renderDiag = () => {
+            const box = $('#dgStatus');
+            if (!box) return;
+            const ae = document.activeElement;
+            const foco = ae && ae !== document.body ? (ae.id ? '#' + ae.id : ae.tagName.toLowerCase()) : 'nenhum (tela)';
+            const L = Reader.hidLimits();
+            box.innerHTML = `
+                <span class="chip ${document.hasFocus() ? '' : 'warn'}">App com foco: <b>${document.hasFocus() ? 'sim' : 'não'}</b></span>
+                <span class="chip">Campo focado: <b>${U.esc(foco)}</b></span>
+                <span class="chip">Eventos: <b>${log.length}</b></span>
+                <span class="chip">Leituras montadas: <b>${rawCount}</b></span>
+                <span class="chip">Modo do leitor: <b>${U.esc(Reader.mode)}${Reader.connected ? '' : ' (desligado)'}</b></span>
+                <span class="chip">Limite entre teclas: <b>${L.maxGap} ms</b></span>`;
+            el.querySelectorAll('.diag-test').forEach(b => b.classList.toggle('active', b.dataset.t === testAtivo));
+            const lg = $('#dgLog');
+            lg.innerHTML = log.length ? log.slice(-60).reverse().map(x => `<div class="${x.cls || ''}">${U.esc(x.txt)}</div>`).join('')
+                : '<div class="muted">Nenhum evento recebido ainda. Escolha um teste e aperte o gatilho.</div>';
+        };
+        const addLog = (txt, cls) => {
+            log.push({ txt, cls });
+            if (log.length > 400) log.shift();
+            renderDiagSoon();
+        };
+        let diagT = null;
+        const renderDiagSoon = () => { if (!diagT) diagT = setTimeout(() => { diagT = null; renderDiag(); }, 120); };
+
+        ctx.onDestroy(Reader.on('hid-debug', d => {
+            const dt = lastEvT === null ? 0 : Math.round(d.t - lastEvT);
+            lastEvT = d.t;
+            const parts = [`+${dt}ms`, d.type];
+            if (d.key !== undefined) parts.push('key=' + JSON.stringify(d.key));
+            if (d.keyCode) parts.push('kc=' + d.keyCode);
+            if (d.code) parts.push('code=' + d.code);
+            if (d.inputType) parts.push(d.inputType);
+            if (d.data) parts.push('data=' + JSON.stringify(d.data));
+            parts.push('→ ' + d.target);
+            addLog(parts.join(' '));
+        }));
+        ctx.onDestroy(Reader.on('raw', r => {
+            rawCount++;
+            addLog(`✔ leitura montada (${r.source || '?'}, fim: ${r.terminator}): ${r.raw}`, 'ok');
+        }));
+        const focusTimer = setInterval(renderDiag, 2000);
+        ctx.onDestroy(() => { clearInterval(focusTimer); clearTimeout(diagT); });
+
+        el.querySelectorAll('.diag-test').forEach(b => b.onclick = async () => {
+            const t = b.dataset.t;
+            if (Reader.mode !== 'hid' && t !== 'simular') {
+                const ok = await UI.confirm({ tone: 'info', icon: 'keyboard', title: 'Usar o leitor R12?', message: 'Estes testes usam o modo “Leitor R12”. Deseja trocar o modo do leitor?', confirm: 'Trocar' });
+                if (!ok) return;
+                await Reader.setMode('hid');
+            }
+            if (!Reader.connected) { try { await Reader.connect(); } catch (e) { } }
+            if (!Reader.state.inventory) Reader.startInventory();
+            testAtivo = t;
+            kb.classList.toggle('hidden', t !== 'teclado');
+            if (t === 'campo') { cap.focus(); addLog('— Teste 1: campo sem teclado focado. Aperte o gatilho.', 'sep'); }
+            if (t === 'teclado') { kb.value = ''; kb.focus(); addLog('— Teste 2: campo com teclado focado. Aperte o gatilho.', 'sep'); }
+            if (t === 'global') {
+                if (document.activeElement) document.activeElement.blur();
+                addLog('— Teste 3: nenhum campo focado, escutando a tela. Aperte o gatilho.', 'sep');
+            }
+            if (t === 'simular') {
+                addLog('— Teste 4: enviando teclas falsas como se fosse o R12…', 'sep');
+                const epc = 'E2806995' + Date.now().toString(16).toUpperCase().padStart(16, '0').slice(-16);
+                // teclas sintéticas não escrevem em campos: enviamos para a tela (caminho "tecla")
+                if (document.activeElement) document.activeElement.blur();
+                const target = document.body;
+                for (const ch of epc) target.dispatchEvent(new KeyboardEvent('keydown', { key: ch, code: 'Key' + ch, bubbles: true }));
+                target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true }));
+            }
+            renderDiag();
+        });
+
+        $('#dgCopy').onclick = () => {
+            const txt = [
+                'RFID-WC · diagnóstico do leitor · ' + new Date().toLocaleString('pt-BR'),
+                'userAgent: ' + navigator.userAgent,
+                'modo: ' + Reader.mode + ' · conectado: ' + Reader.connected + ' · tolerante: ' + Reader.hidTolerant,
+                ''
+            ].concat(log.map(x => x.txt)).join('\n');
+            const done = () => UI.toast('Log copiado. Cole numa mensagem para análise.', 'success');
+            if (navigator.clipboard) navigator.clipboard.writeText(txt).then(done).catch(() => U.exportFile('diagnostico-leitor.txt', txt, 'text/plain;charset=utf-8'));
+            else U.exportFile('diagnostico-leitor.txt', txt, 'text/plain;charset=utf-8');
+        };
+        renderDiag();
 
         // ---------------------------------------------------------- simulador (só no modo de demonstração)
         function renderSim() {
@@ -272,7 +383,11 @@ Screens.register('calibracao', {
                 } catch (e) { it.status = 'error'; it.error = e.message; apiOk = false; }
                 renderHero(); renderLast(); renderHist(); showResult(it);
             }
-            if (Reader.mode === 'hid' && ctx.alive) cap.focus({ preventScroll: true });
+            // devolve o foco conforme o teste escolhido no diagnóstico
+            if (Reader.mode === 'hid' && ctx.alive) {
+                if (testAtivo === 'campo') cap.focus({ preventScroll: true });
+                else if (testAtivo === 'teclado') kb.focus({ preventScroll: true });
+            }
         }
 
         $('#cbClear').onclick = () => {

@@ -289,21 +289,13 @@ Screens.register('sessao-ativa', {
                 <div class="card card-pad">
                     <div class="card-title">${Icon('keyboard')}<h3>Captura do leitor (modo teclado)</h3></div>
                     <div class="capture"><span class="input-ico" style="position:absolute;left:14px;top:15px;color:var(--muted)">${Icon('scan')}</span>
-                    <input class="input input-mono" id="saHid" data-hid-capture="1" placeholder="Toque aqui e dispare o leitor" autocomplete="off" autocapitalize="characters"></div>
-                    <p class="hint mt-8">Cada código terminado em Enter vira uma leitura.</p>
+                    <textarea class="input input-mono capture-area" rows="1" data-hid-capture="1" inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" id="saHid" placeholder="Toque aqui e dispare o leitor"></textarea></div>
+                    <p class="hint mt-8">Se as leituras não aparecerem, toque no campo e aperte o gatilho de novo. Problemas? Use Mais → Calibração do leitor.</p>
                 </div>`;
+                // o driver do R12 lê este campo sozinho (data-hid-capture)
                 const inp = box.querySelector('#saHid');
                 inp.onfocus = () => inp.parentElement.classList.add('listening');
                 inp.onblur = () => inp.parentElement.classList.remove('listening');
-                inp.onkeydown = e => {
-                    if (e.key === 'Enter') {
-                        e.preventDefault();
-                        if (!Reader.connected) { ReaderGate(); return; }
-                        const v = inp.value.trim();
-                        if (v) Reader.inject({ epc: v }, 'hid');
-                        inp.value = '';
-                    }
-                };
             } else box.innerHTML = '';
         };
 
