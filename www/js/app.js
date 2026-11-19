@@ -71,7 +71,9 @@ window.App = (function () {
         const pill = document.getElementById('readerPill');
         if (!pill) return;
         const map = {
-            connected: st.inventory ? ['reading', 'radio', 'Lendo…'] : ['connected', 'radio', 'Conectado'],
+            connected: st.inventory ? ['reading', 'radio', 'Lendo…']
+                : st.mode === 'hid' ? ['connected', 'radio', st.verified ? 'R12 ativo' : 'R12 pronto']
+                    : ['connected', 'radio', 'Conectado'],
             connecting: ['connecting', 'refresh', 'Conectando'],
             disconnected: ['', 'bluetooth-off', 'Desconectado'],
             error: ['', 'bluetooth-off', 'Desconectado']
@@ -87,6 +89,8 @@ window.App = (function () {
         app.classList.remove('hidden');
         if (animate) { app.classList.add('entering'); setTimeout(() => app.classList.remove('entering'), 700); }
         Router.reset('inicio');
+        // O R12 é um "teclado": basta começar a escutar, não há conexão a abrir
+        if (Reader.mode === 'hid' && !Reader.connected) Reader.connect().catch(() => { });
     }
 
     async function logout(silent) {

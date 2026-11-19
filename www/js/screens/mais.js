@@ -17,6 +17,7 @@ Screens.register('mais', {
                 ['historico', 'history', 'Histórico', 'Sessões de leitura realizadas'],
                 ['relatorios', 'bar-chart', 'Relatórios', 'Indicadores, movimentações e divergências'],
                 ['vincular', 'link', 'Vincular etiqueta', 'Associar EPC a uma peça'],
+                ['calibracao', 'scan', 'Calibração do leitor', 'Testar o R12 e procurar etiquetas na API'],
                 ['leitor', 'bluetooth', 'Leitor', 'Conexão e modo de integração'],
                 ['perfil', 'user-circle', 'Meu perfil', 'Dados da conta']
             ].map(([to, ic, t, s]) => `

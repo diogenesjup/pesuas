@@ -105,7 +105,7 @@ Screens.register('vincular', {
 
             const checks = [];
             const valid = U.isValidEpc(st.epc);
-            checks.push(valid ? ['ok', 'check-circle', 'Formato do EPC válido (' + (st.epc.length * 4) + ' bits).'] : ['err', 'x-circle', 'EPC inválido: use apenas hexadecimal (0-9, A-F), de 8 a 64 caracteres.']);
+            checks.push(valid ? ['ok', 'check-circle', 'Formato do EPC válido (' + (st.epc.length * 4) + ' bits).'] : ['err', 'x-circle', 'EPC inválido: use apenas hexadecimal (0-9, A-F), de 16 a 64 caracteres, em múltiplos de 4.']);
             const outra = pecas.find(x => x.epc === st.epc && x.id !== p.id);
             if (outra) checks.push(['err', 'x-circle', 'Etiqueta já vinculada à peça ' + outra.codigo + '.']);
             else if (p.epc === st.epc) checks.push(['warn', 'info', 'Esta já é a etiqueta atual da peça.']);
@@ -169,14 +169,13 @@ Screens.register('vincular', {
         const cap = $('#vCap');
         cap.onfocus = () => $('#vCapWrap').classList.add('listening');
         cap.onblur = () => $('#vCapWrap').classList.remove('listening');
-        cap.onkeydown = e => {
-            if (e.key === CONFIG.RFID.HID_TERMINATOR) {
-                e.preventDefault();
-                const v = cap.value.trim();
-                if (v) { setEpc(v, null); UI.toast('Etiqueta capturada.', 'success'); }
-                cap.value = '';
-            }
-        };
+        // Leituras do R12 (modo teclado) chegam como eventos 'raw', esteja ou não o campo focado
+        ctx.onDestroy(Reader.on('raw', r => {
+            if (Reader.state.inventory) return;   // o botão "Ler com o leitor" já está tratando
+            if (!st.pecaId) return UI.toast('Selecione a peça antes de ler a etiqueta.', 'warning');
+            setEpc(Reader.extractEpc(r.raw), null);
+            UI.toast('Etiqueta capturada: …' + st.epc.slice(-8), 'success');
+        }));
 
         $('#vRead').onclick = async ev => {
             if (!st.pecaId) return UI.toast('Selecione a peça antes de capturar.', 'warning');

@@ -290,9 +290,22 @@ window.Api = (function () {
             }
         },
         clientes: {
-            list: () => impl().clientes(),
-            get: id => impl().cliente(id),
-            save: d => impl().saveCliente(d)
+            // Clientes vêm da API real (WC Hub), somente leitura; totalPecas conta as peças do app
+            async list(force) {
+                if (!CONFIG.WCHUB.CLIENTES_REAIS) return impl().clientes();
+                const list = await WCHub.clientes(force);
+                const counts = U.groupBy(Store.db.pecas, p => p.clienteId);
+                return clone(list.map(c => Object.assign({}, c, { totalPecas: (counts[c.id] || []).length })));
+            },
+            async get(id) {
+                if (!CONFIG.WCHUB.CLIENTES_REAIS) return impl().cliente(id);
+                const c = (await Api.clientes.list()).find(x => x.id === id);
+                if (!c) throw new ApiError('Cliente não encontrado na API.', 404);
+                return c;
+            },
+            save: d => CONFIG.WCHUB.CLIENTES_REAIS
+                ? Promise.reject(new ApiError('Clientes são cadastrados no sistema da Water Clean (WC Hub).', 405))
+                : impl().saveCliente(d)
         },
         pecas: {
             list: f => impl().pecas(f),

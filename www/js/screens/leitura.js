@@ -426,6 +426,8 @@ Screens.register('sessao-ativa', {
             </div>`;
         }
 
+        // Com o R12 a leitura começa pelo gatilho do aparelho: já deixamos o app recebendo
+        if (Reader.mode === 'hid' && Reader.connected && !Reader.state.inventory) Reader.startInventory();
         renderScan();
         renderTools();
         renderLists();

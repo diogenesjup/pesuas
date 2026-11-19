@@ -12,15 +12,17 @@ Screens.register('leitor', {
             <div class="card card-pad reader-card" id="lrCard"></div>
             <div class="section-title"><h2>Modo de integração</h2></div>
             <div class="mode-cards" id="lrModes"></div>
-            <div class="section-title"><h2>Como testar</h2></div>
+            <button class="btn btn-primary btn-block btn-lg mt-16" id="lrCalib">${Icon('scan')}<span>Abrir calibração do leitor</span></button>
+            <div class="section-title"><h2>Como usar o R12</h2></div>
             <div class="card card-pad">
                 <ol class="steps">
-                    <li>Selecione “Leitor simulado” e toque em Conectar.</li>
-                    <li>Na tela Leitura, inicie uma sessão e use o botão de leitura ou o painel do simulador.</li>
+                    <li>Pareie o R12 no Bluetooth do Android (código “pairing” do manual) ou conecte o receptor USB com cabo OTG.</li>
+                    <li>Escolha “Leitor R12” acima e toque em Conectar. O app passa a escutar as leituras.</li>
+                    <li>Use a <b>Calibração</b> para confirmar que as etiquetas chegam certinhas.</li>
                 </ol>
                 <div class="spec-box">
-                    <strong>Etiquetas informadas (a confirmar com o fabricante)</strong>
-                    RFID UHF · ISO 18000-6C / Class 1 Gen2 · 860–960 MHz · chips U8/U9 · EPC 128 bits · TID 96 bits · têxteis para lavanderia. O alcance depende do leitor e do ambiente. Este aplicativo não grava, bloqueia ou desativa etiquetas.
+                    <strong>Equipamento</strong>
+                    R12 · 2D Wireless + UHF Hand-Held Scanner · interface USB HID (teclado) ou porta serial virtual. Etiquetas UHF RFID Laundry Tag 10-Laundry7015, chip NXP U9. Este aplicativo não grava, bloqueia ou desativa etiquetas.
                 </div>
             </div>`;
 
@@ -94,6 +96,8 @@ Screens.register('leitor', {
                 });
             }
         }
+
+        $('#lrCalib').onclick = () => Router.go('calibracao');
 
         const upd = () => { renderCard(); renderModes(); };
         upd();

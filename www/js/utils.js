@@ -79,9 +79,11 @@ window.U = (function () {
         return el;
     }
 
-    /** EPC: hexadecimal, 8 a 64 caracteres (EPC 96/128 bits = 24/32 hex). */
+    /** EPC: hexadecimal, de 64 a 256 bits em blocos de 16 bits (16 a 64 caracteres, múltiplo de 4).
+     *  Etiquetas de lavanderia (NXP U9) costumam usar 96 bits = 24 caracteres. */
     function isValidEpc(s) {
-        return /^[0-9A-F]{8,64}$/.test(String(s || '').trim().toUpperCase());
+        const v = String(s || '').trim().toUpperCase();
+        return /^[0-9A-F]{16,64}$/.test(v) && v.length % 4 === 0;
     }
     function cleanEpc(s) { return String(s || '').replace(/\s+/g, '').toUpperCase(); }
 

@@ -38,7 +38,12 @@ window.Reader = (function () {
 
     function emitTag(tag, source) {
         const epc = U.cleanEpc(tag.epc);
-        const ev = { epc, tid: tag.tid ? U.cleanEpc(tag.tid) : null, rssi: tag.rssi || null, ts: Date.now(), valid: U.isValidEpc(epc), source: source || state.mode };
+        const ev = {
+            epc, tid: tag.tid ? U.cleanEpc(tag.tid) : null, rssi: tag.rssi || null, ts: Date.now(),
+            valid: U.isValidEpc(epc), source: source || state.mode,
+            raw: tag.raw !== undefined ? tag.raw : tag.epc,   // texto exatamente como chegou do leitor
+            meta: tag.meta || null                            // diagnóstico (velocidade, terminador…)
+        };
         state.last = ev;
         emit('tag', ev);
         emit('status', Object.assign({}, state));
@@ -76,33 +81,77 @@ window.Reader = (function () {
         }
     };
 
-    // ---------------------------------------------------------------- HID (teclado)
+    // ---------------------------------------------------------------- HID (teclado) — leitor R12
+    /**
+     * O R12 (2D Wireless + UHF) sai de fábrica em "USB HID Mode": funciona como um teclado.
+     * Pareado no Bluetooth do Android (ou com o receptor USB num cabo OTG), cada etiqueta
+     * lida chega como uma rajada de teclas muito rápida seguida de Enter.
+     *
+     * Diferenciamos leitor x pessoa pela velocidade: teclas com menos de HID_MAX_GAP_MS
+     * entre si são uma leitura. Sem Enter, a leitura é encerrada após HID_IDLE_FLUSH_MS.
+     */
     const hid = {
         id: 'hid',
-        label: 'Entrada como teclado (HID)',
-        desc: 'Para leitores que enviam o código como digitação (HID), seguido de um terminador configurado.',
-        buffer: '', lastKey: 0, handler: null,
+        label: 'Leitor R12 (Bluetooth / receptor USB)',
+        desc: 'O R12 funciona como teclado: cada etiqueta lida é “digitada” seguida de Enter. Pareie no Bluetooth do Android ou use o receptor USB com cabo OTG.',
+        buf: '', first: 0, last: 0, gaps: [], timer: null, handler: null,
+
+        reset() { this.buf = ''; this.gaps = []; clearTimeout(this.timer); },
+
+        flush(terminator) {
+            clearTimeout(this.timer);
+            const raw = this.buf;
+            const gaps = this.gaps;
+            this.reset();
+            if (raw.length < CONFIG.RFID.HID_MIN_CHARS) return;
+            const avg = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0;
+            state.verified = true;
+            emit('raw', { raw, terminator, avgGap: avg, ts: Date.now() });
+            if (!state.inventory) return;
+            emitTag({ epc: extractEpc(raw), raw, meta: { terminator, avgGap: Math.round(avg * 10) / 10, chars: raw.length } }, 'hid');
+        },
+
         async connect() {
-            await U.sleep(400);
+            await U.sleep(300);
+            const C = CONFIG.RFID;
             this.handler = e => {
-                // Ignora quando o usuário está digitando em um campo (os campos de captura tratam por conta própria)
+                if (e.ctrlKey || e.altKey || e.metaKey) return;
                 const t = e.target;
-                if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !t.dataset.hidCapture) return;
-                const now = Date.now();
-                if (now - this.lastKey > 80) this.buffer = '';
-                this.lastKey = now;
-                if (e.key === CONFIG.RFID.HID_TERMINATOR) {
-                    if (this.buffer.length >= 8 && state.inventory) emitTag({ epc: this.buffer }, 'hid');
-                    this.buffer = '';
-                } else if (e.key.length === 1) this.buffer += e.key;
+                const capture = t && t.dataset && t.dataset.hidCapture;
+                // Em campos comuns a pessoa está digitando: não interferimos
+                if (!capture && t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+
+                const now = performance.now();
+                if (e.key === C.HID_TERMINATOR || e.key === 'Tab') {
+                    if (this.buf) { e.preventDefault(); this.flush(e.key); }
+                    return;
+                }
+                if (e.key.length !== 1) return;
+                if (capture) e.preventDefault();          // o campo de captura não acumula texto
+                if (this.buf && now - this.last > C.HID_MAX_GAP_MS) this.reset();
+                if (this.buf) this.gaps.push(now - this.last);
+                this.buf += e.key;
+                this.last = now;
+                clearTimeout(this.timer);
+                this.timer = setTimeout(() => this.flush('timeout'), C.HID_IDLE_FLUSH_MS);
             };
             document.addEventListener('keydown', this.handler, true);
-            return { name: 'Teclado (HID)' };
+            return { name: 'R12 · modo teclado' };
         },
-        async disconnect() { if (this.handler) document.removeEventListener('keydown', this.handler, true); this.handler = null; },
+        async disconnect() {
+            if (this.handler) document.removeEventListener('keydown', this.handler, true);
+            this.handler = null; this.reset();
+        },
         startInventory() { }, stopInventory() { },
-        async test() { return 'Dispare o leitor: o código deve aparecer como digitação.'; }
+        async test() { return 'Aperte o gatilho do R12 apontando para uma etiqueta: a leitura deve aparecer na tela.'; }
     };
+
+    /** Do texto recebido, pega a maior sequência hexadecimal (o EPC). Se não houver, devolve o texto limpo. */
+    function extractEpc(raw) {
+        const runs = String(raw).toUpperCase().match(/[0-9A-F]{16,}/g);
+        if (runs) return runs.sort((a, b) => b.length - a.length)[0];
+        return String(raw).replace(/\s+/g, '').toUpperCase();
+    }
 
     // ---------------------------------------------------------------- BLE
     const ble = {
@@ -148,7 +197,7 @@ window.Reader = (function () {
     const Reader = {
         ReaderError,
         on, off,
-        drivers: [simulated, hid, ble, native],
+        drivers: [hid, simulated, ble, native],
         get state() { return Object.assign({}, state); },
         get connected() { return state.status === 'connected'; },
         get mode() { return state.mode; },
@@ -200,7 +249,9 @@ window.Reader = (function () {
         },
 
         /** Injeta uma leitura manualmente (painel do simulador, campo de captura HID). */
-        inject(tag, source) { emitTag(tag, source || 'manual'); },
+        inject(tag, source) { emitTag(Object.assign({}, tag, tag.raw === undefined ? { epc: extractEpc(tag.epc), raw: tag.epc } : {}), source || 'manual'); },
+
+        extractEpc,
 
         randomTag: o => simulated.randomTag(o),
 

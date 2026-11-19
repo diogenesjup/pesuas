@@ -52,6 +52,30 @@ As telas só chamam `Api.*`, então nada nelas precisa mudar.
 - **ble**: estrutura pronta; falta `BLE_SERVICE_UUID` / protocolo do fabricante. Hoje responde "Leitor não conectado/pareado".
 - **native**: espera um plugin Cordova `window.RfidR12` (`connect`, `startInventory(onTag)`, `stopInventory`, `disconnect`).
 
+## API real (WC Hub)
+
+`js/wchub.js` fala com https://wchub.com.br (config em `CONFIG.WCHUB`). Hoje o app usa a API para:
+
+- **Clientes** (menu Clientes, seleção de cliente nas peças/sessões): somente leitura, com cache de 5 min e
+  cópia offline. Na primeira carga, as peças/sessões de demonstração são redistribuídas entre clientes reais.
+- **Calibração**: procura a etiqueta lida em `/leituras_pecas?codigo=` e em `/pecas` (nome/descrição).
+  A API ainda não tem campo de etiqueta no cadastro de peças.
+
+A chave fica dentro do app instalado: use uma chave exclusiva do app, que possa ser revogada no WC Hub.
+
+## Leitor R12 (2D Wireless + UHF)
+
+O R12 sai de fábrica em **USB HID Mode**: funciona como teclado. Cada etiqueta chega como uma rajada de
+teclas rápidas + Enter. O driver `hid` em `js/rfid.js` separa leitor de digitação pela velocidade
+(`HID_MAX_GAP_MS`) e encerra leituras sem Enter após `HID_IDLE_FLUSH_MS`.
+
+1. Pareie o R12 no Bluetooth do Android (código “pairing” do manual) ou use o receptor USB com cabo OTG.
+2. No manual: **USB HID Mode**, **Normal mode** e idioma **United States** / **Universal keyboard**.
+3. No app: **Mais → Calibração do leitor** e aperte o gatilho perto de uma etiqueta.
+
+EPC válido: hexadecimal de 16 a 64 caracteres em múltiplos de 4 (as etiquetas NXP U9 do kit usam 96 bits = 24).
+O modo "Virtual serial port" do R12 exigiria um plugin de serial USB e não é usado.
+
 ## Regras de negócio implementadas
 
 - A etapa da peça só muda ao **concluir** uma sessão (Recebimento → Recebida, Lavagem → Em lavagem, …). Inventário não altera a etapa.
