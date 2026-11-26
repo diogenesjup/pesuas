@@ -68,9 +68,9 @@ Screens.register('historico', {
                         <div class="li-main">
                             <div class="li-title">#${s.numero} · ${U.esc(op.label)}</div>
                             <div class="li-sub">${U.esc(DOMAIN.modo(s.modo).label)} · ${U.esc(s.operadorNome)} · ${U.fmtTime(s.inicio)}</div>
-                            <div class="li-sub">${U.plural(s.resumo.reconhecidas.length, 'peça')}${s.resumo.semCadastro.length ? ' · ' + s.resumo.semCadastro.length + ' sem cadastro' : ''} · ${U.plural(s.resumo.eventos, 'evento')}${nomes ? ' · ' + U.esc(nomes) : ''}</div>
+                            <div class="li-sub">${U.plural(s.resumo.reconhecidas.length, 'peça')}${s.resumo.semCadastro.length ? ' · <span style="color:var(--danger);font-weight:600">' + s.resumo.semCadastro.length + ' não cadastrada' + (s.resumo.semCadastro.length > 1 ? 's' : '') + '</span>' : ''} · ${U.plural(s.resumo.eventos, 'evento')}${nomes ? ' · ' + U.esc(nomes) : ''}</div>
                         </div>
-                        <div class="li-end">${UI.badgeSessao(s.status)}${s.resumo.temDivergencia && s.status === 'concluida' ? `<span class="badge badge-danger">${Icon('alert-triangle')}Divergência</span>` : ''}</div>
+                        <div class="li-end">${s.pendente ? '<span class="badge badge-warning">Envio pendente</span>' : UI.badgeSessao(s.status)}${s.resumo.temDivergencia && s.status === 'concluida' ? `<span class="badge badge-danger">${Icon('alert-triangle')}Divergência</span>` : ''}</div>
                     </button>`;
             }).join('')}</div>`).join('');
             el.querySelectorAll('[data-id]').forEach(b => b.onclick = () => Router.go('sessao', { id: b.dataset.id }));

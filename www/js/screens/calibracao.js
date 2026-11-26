@@ -31,6 +31,7 @@ Screens.register('calibracao', {
                     <button class="diag-test" data-t="global">${Icon('scan')}<span><b>Teste 3 · Sem campo</b><small>Escuta as teclas direto na tela, sem foco em campo</small></span></button>
                     <button class="diag-test" data-t="simular">${Icon('zap')}<span><b>Teste 4 · Simular rajada</b><small>Confere o app sem o leitor (envia teclas falsas)</small></span></button>
                 </div>
+                <button class="btn btn-soft btn-sm mt-12" id="dgSave">${Icon('check')}<span>Usar o teste selecionado nas leituras</span></button>
                 <textarea class="input input-mono capture-area mt-12 hidden" rows="1" id="dgKb" data-hid-capture="1" inputmode="text" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Texto do R12 aparece aqui"></textarea>
                 <label class="diag-toggle mt-12"><input type="checkbox" id="dgTol"><span><b>Modo tolerante</b><small>Aceita teclas mais espaçadas (até 600 ms). Ligue se as leituras chegam cortadas.</small></span></label>
                 <div class="diag-status mt-12" id="dgStatus"></div>
@@ -82,8 +83,8 @@ Screens.register('calibracao', {
                 </div>
                 <div class="ch-stats">
                     <div><b>${stats.total}</b><small>Leituras</small></div>
-                    <div><b>${stats.found}</b><small>Na API</small></div>
-                    <div><b>${stats.notFound}</b><small>Fora da API</small></div>
+                    <div><b>${stats.found}</b><small>Cadastradas</small></div>
+                    <div><b>${stats.notFound}</b><small>Sem cadastro</small></div>
                     <div><b class="ch-api ${apiOk === null ? '' : apiOk ? 'ok' : 'bad'}">${apiOk === null ? '…' : apiOk ? 'OK' : 'Off'}</b><small>API</small></div>
                 </div>`;
             $('#cbMode').onclick = () => Router.go('leitor');
@@ -99,11 +100,11 @@ Screens.register('calibracao', {
         const cap = $('#cbCap');
         cap.onfocus = () => $('#cbCapWrap').classList.add('listening');
         cap.onblur = () => $('#cbCapWrap').classList.remove('listening');
-        if (Reader.mode === 'hid') setTimeout(() => cap.focus({ preventScroll: true }), 400);
+        if (Reader.mode === 'hid' && Capture.mode === 'campo') setTimeout(() => cap.focus({ preventScroll: true }), 400);
 
         // ---------------------------------------------------------- diagnóstico
         const log = [];                 // eventos crus do teclado/campo
-        let lastEvT = null, testAtivo = 'campo', rawCount = 0;
+        let lastEvT = null, testAtivo = Capture.mode, rawCount = 0;
         const kb = $('#dgKb');
         const tol = $('#dgTol');
         tol.checked = Reader.hidTolerant;
@@ -183,6 +184,14 @@ Screens.register('calibracao', {
             renderDiag();
         });
 
+        $('#dgSave').onclick = () => {
+            if (!Capture.MODES.some(m => m.id === testAtivo)) return UI.toast('Escolha o Teste 1, 2 ou 3 antes.', 'warning');
+            Capture.set(testAtivo);
+            UI.toast('Forma de captura salva: ' + Capture.MODES.find(m => m.id === testAtivo).label + '.', 'success');
+        };
+        if (Reader.mode === 'hid' && testAtivo === 'teclado') { kb.classList.remove('hidden'); setTimeout(() => kb.focus({ preventScroll: true }), 400); }
+        if (Reader.mode === 'hid' && testAtivo === 'global') setTimeout(() => { if (document.activeElement) document.activeElement.blur(); }, 400);
+
         $('#dgCopy').onclick = () => {
             const txt = [
                 'RFID-WC · diagnóstico do leitor · ' + new Date().toLocaleString('pt-BR'),
@@ -237,7 +246,7 @@ Screens.register('calibracao', {
                 return;
             }
             try {
-                item.result = await WCHub.consultarEtiqueta(ev.epc);
+                item.result = await Api.etiquetas.consultar(ev.epc);
                 item.status = item.result.encontrada ? 'found' : 'notfound';
                 stats[item.result.encontrada ? 'found' : 'notFound']++;
                 apiOk = true;
@@ -249,13 +258,13 @@ Screens.register('calibracao', {
             if (hist[0] === item) showResult(item);
         }
 
-        const localPeca = epc => Store.index().byEpc.get(epc) || null;
+        const localPeca = epc => Api.indexSync().byEpc.get(epc) || null;
 
         function statusBadge(it) {
             return {
                 checking: `<span class="badge badge-info"><span class="mini-spin"></span>Consultando</span>`,
                 found: `<span class="badge badge-success">${Icon('check')}Na API</span>`,
-                notfound: `<span class="badge badge-warning">${Icon('alert-triangle')}Não está na API</span>`,
+                notfound: `<span class="badge badge-danger">${Icon('alert-triangle')}Não cadastrada</span>`,
                 invalid: `<span class="badge badge-muted">${Icon('x-circle')}Não é EPC</span>`,
                 error: `<span class="badge badge-danger">${Icon('wifi-off')}Erro na API</span>`
             }[it.status];
@@ -282,7 +291,7 @@ Screens.register('calibracao', {
                         <div class="ig"><small>Formato</small><span>${it.valid ? 'EPC válido (hexadecimal)' : 'Não é um EPC — pode ser código de barras'}</span></div>
                         <div class="ig"><small>Velocidade</small><span>${speed}${m.avgGap ? ' · ' + m.avgGap + ' ms/tecla' : ''}</span></div>
                         <div class="ig"><small>Final da leitura</small><span>${term}</span></div>
-                        <div class="ig span-2"><small>No app</small><span>${lp ? 'Vinculada à peça ' + U.esc(lp.codigo) + ' · ' + U.esc(lp.tipo) : 'Não vinculada a nenhuma peça do app'}</span></div>
+                        <div class="ig span-2"><small>Cadastro</small><span>${lp ? 'Cadastrada como ' + U.esc(lp.nome) + ' · ' + U.esc(lp.tipo) : 'Sem cadastro de peça'}</span></div>
                         ${it.error ? `<div class="ig span-2"><small>Erro</small><span style="color:var(--danger)">${U.esc(it.error)}</span></div>` : ''}
                     </div>
                     <div class="btn-row mt-16">
@@ -333,27 +342,29 @@ Screens.register('calibracao', {
                     message: 'Esta etiqueta já existe no sistema da Water Clean.',
                     content: `<div class="match-epc mono">${U.esc(it.epc)}</div>
                         <div class="summary-list">
-                            ${p.nome || l.tipo_peca ? `<div><span>Peça</span><b>${U.esc(p.nome || l.tipo_peca)}</b></div>` : ''}
+                            <div><span>Peça</span><b>${U.esc(p.nome || '—')}</b></div>
                             ${p.tipo ? `<div><span>Tipo</span><b>${U.esc(p.tipo)}</b></div>` : ''}
                             ${r.cliente ? `<div><span>Cliente</span><b>${U.esc(r.cliente.nome)}</b></div>` : ''}
-                            ${l.etapa ? `<div><span>Última etapa</span><b>${U.esc(l.etapa)}</b></div>` : ''}
-                            ${l.lido_em || l.created_at ? `<div><span>Última leitura na API</span><b>${U.fmtDateTime(l.lido_em || l.created_at)}</b></div>` : ''}
-                            <div><span>Leituras registradas</span><b>${r.totalLeituras}</b></div>
-                            <div><span>Encontrada em</span><b>${r.origem === 'cadastro' ? 'Cadastro de peças' : 'Leituras de peças'}</b></div>
+                            ${p.status ? `<div><span>Etapa atual</span><b>${U.esc(DOMAIN.etapa(p.status).label)}</b></div>` : ''}
+                            ${l.lido_em || l.created_at ? `<div><span>Última coleta</span><b>${U.fmtDateTime(l.lido_em || l.created_at)}</b></div>` : ''}
+                            <div><span>Coletas registradas</span><b>${r.totalLeituras}</b></div>
                         </div>`,
                     actions: [{ label: 'Continuar lendo', value: 'ok', variant: 'primary' }]
                 };
             } else if (it.status === 'notfound') {
                 opts = {
-                    tone: 'warning', icon: 'tag', title: 'Peça ainda não existe na API',
-                    message: 'A etiqueta foi lida corretamente, mas o sistema da Water Clean ainda não tem registro dela.',
+                    tone: 'danger', icon: 'tag', title: 'Peça não cadastrada',
+                    message: Api.auth.isAdmin()
+                        ? 'A etiqueta foi lida corretamente, mas ainda não existe cadastro desta peça na API.'
+                        : 'A etiqueta foi lida corretamente, mas ainda não existe cadastro desta peça na API. Um administrador precisa cadastrá-la.',
                     content: `<div class="match-epc mono">${U.esc(it.epc)}</div>
                         <div class="summary-list">
-                            <div><span>No app</span><b>${lp ? U.esc(lp.codigo) : 'Não vinculada'}</b></div>
+                            ${it.result && it.result.totalLeituras ? `<div><span>Coletas já registradas</span><b style="color:var(--danger)">${it.result.totalLeituras}</b></div>` : ''}
                             <div><span>Formato</span><b>${it.epc.length * 4} bits</b></div>
                         </div>`,
-                    actions: lp ? [{ label: 'Continuar lendo', value: 'ok', variant: 'primary' }]
-                        : [{ label: 'Continuar lendo', value: 'ok', variant: 'ghost' }, { label: 'Vincular no app', value: 'link', variant: 'primary', icon: 'link' }]
+                    actions: Api.auth.isAdmin()
+                        ? [{ label: 'Continuar lendo', value: 'ok', variant: 'ghost' }, { label: 'Cadastrar peça', value: 'link', variant: 'primary', icon: 'plus' }]
+                        : [{ label: 'Continuar lendo', value: 'ok', variant: 'primary' }]
                 };
             } else if (it.status === 'invalid') {
                 opts = {
@@ -372,11 +383,11 @@ Screens.register('calibracao', {
             }
             const r = await UI.modal(opts);
             openResult = false;
-            if (r === 'link') Router.go('vincular', { epc: it.epc });
+            if (r === 'link') PecaForm.open({ epc: it.epc }).then(p => { if (p) { it.status = 'found'; it.result = { encontrada: true, peca: p }; renderLast(); renderHist(); } });
             if (r === 'retry') {
                 it.status = 'checking'; renderLast(); renderHist();
                 try {
-                    it.result = await WCHub.consultarEtiqueta(it.epc);
+                    it.result = await Api.etiquetas.consultar(it.epc);
                     it.status = it.result.encontrada ? 'found' : 'notfound';
                     stats[it.result.encontrada ? 'found' : 'notFound']++;
                     apiOk = true; it.error = null;

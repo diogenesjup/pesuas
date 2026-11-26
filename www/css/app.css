@@ -164,7 +164,7 @@ p { margin: 0; }
 .appbar {
     background: var(--surface); border-bottom: 1px solid var(--border);
     display: flex; align-items: center; justify-content: space-between;
-    padding: 10px 14px; gap: 10px; position: relative; z-index: 5;
+    padding: calc(10px + var(--safe-top)) 14px 10px; gap: 10px; position: relative; z-index: 5;
 }
 .appbar-brand { display: flex; align-items: center; gap: 12px; }
 .appbar-logo { width: 74px; height: 40px; border-radius: 10px; background: var(--surface-2); display: grid; place-items: center; padding: 4px 6px; }
@@ -841,7 +841,7 @@ ol.steps { margin: 0; padding-left: 20px; line-height: 1.6; font-size: 13.5px; }
 
 .last-read { border-left: 4px solid var(--border-strong); animation: fadeUp .35s var(--ease); }
 .last-read.found { border-left-color: #16a34a; }
-.last-read.notfound { border-left-color: #f59e0b; }
+.last-read.notfound { border-left-color: var(--danger); }
 .last-read.error { border-left-color: var(--danger); }
 .last-read.checking { border-left-color: var(--primary); }
 .lr-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -877,3 +877,16 @@ ol.steps { margin: 0; padding-left: 20px; line-height: 1.6; font-size: 13.5px; }
 .diag-log .ok { color: #4ade80; font-weight: 500; }
 .diag-log .sep { color: #fbbf24; }
 .diag-log .muted { color: #8aa0bf; }
+.capture-hint { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 13px; background: var(--primary-50); color: var(--primary-600); font-size: 13px; font-weight: 600; border: 1px dashed var(--primary-100); }
+.capture-hint .icon { width: 18px; height: 18px; }
+.period button.red:not(.active) { color: var(--danger); }
+.period button.red.active { color: var(--danger); }
+.read-item.nao-cad { background: #fff5f5; }
+.read-item.nao-cad .li-epc { color: var(--danger); font-weight: 500; }
+.ch-radar.small { width: 42px; height: 42px; background: #eef2f6; color: var(--muted); }
+.ch-radar.small .icon { width: 20px; height: 20px; }
+.ch-radar.small.on { background: #16a34a; color: #fff; }
+.issue-ico.ok { background: var(--success-bg); color: #16a34a; }
+.issue-ico.info { background: var(--primary-50); color: var(--primary); }
+.nc-item .li-epc { white-space: normal; word-break: break-all; }
+.nc-item .li-sub { white-space: normal; }

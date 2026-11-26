@@ -79,7 +79,7 @@ Screens.register('relatorios', {
                 ['clientes', 'building', 'Por cliente'],
                 ['movs', 'activity', 'Movimentações'],
                 ['diverg', 'alert-triangle', 'Divergências', c.diverg.length],
-                ['semvinculo', 'tag', 'Sem vínculo', semVinculo.length]
+                ['semvinculo', 'tag', 'Não cadastradas', semVinculo.length]
             ];
             if (st.tab === 'divergencias') st.tab = 'diverg';
             $('#rTabs').innerHTML = t.map(([id, ic, l, n]) => `<button data-t="${id}" class="${st.tab === id ? 'active' : ''}">${Icon(ic)}${l}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('');
@@ -101,7 +101,7 @@ Screens.register('relatorios', {
                 $('#rPane').querySelectorAll('circle[data-dash]').forEach(ci => ci.setAttribute('stroke-dasharray', ci.dataset.dash));
             }, 40));
             $('#rPane').querySelectorAll('[data-sessao]').forEach(b => b.onclick = () => Router.go('sessao', { id: b.dataset.sessao }));
-            $('#rPane').querySelectorAll('[data-vinc]').forEach(b => b.onclick = () => Router.go('vincular', { epc: b.dataset.vinc }));
+            $('#rPane').querySelectorAll('[data-vinc]').forEach(b => b.onclick = () => PecaForm.open({ epc: b.dataset.vinc, clienteId: b.dataset.cli || '' }).then(r => { if (r) Router.refresh(); }));
             $('#rPane').querySelectorAll('[data-cli]').forEach(b => b.onclick = () => Router.go('cliente', { id: b.dataset.cli }));
         }
 
@@ -207,14 +207,14 @@ Screens.register('relatorios', {
         }
 
         function paneSemVinculo() {
-            if (!semVinculo.length) return UI.empty('tag', 'Tudo vinculado', 'Nenhuma etiqueta desconhecida foi detectada nas leituras.');
-            return `<div class="alert-box alert-info mb-12">${Icon('info')}<p>Etiquetas lidas em sessões que não pertencem a nenhuma peça cadastrada. Vincule-as para que passem a ser reconhecidas.</p></div>
+            if (!semVinculo.length) return UI.empty('check-circle', 'Tudo cadastrado', 'Todas as etiquetas coletadas já têm cadastro de peça.');
+            return `<div class="alert-box alert-danger mb-12">${Icon('alert-triangle')}<p>Etiquetas coletadas que ainda não têm cadastro de peça. ${Api.auth.isAdmin() ? 'Cadastre-as para que passem a ser reconhecidas.' : 'Um administrador precisa cadastrá-las.'}</p></div>
                 <div class="list">${semVinculo.map(x => `
                 <div class="list-item">
-                    <span class="issue-ico amber">${Icon('tag')}</span>
+                    <span class="issue-ico red">${Icon('tag')}</span>
                     <div class="li-main"><div class="li-epc" style="font-size:13px">${U.esc(x.epc)}</div>
                     <div class="li-sub">Vista ${U.relDay(x.ultimaLeitura).toLowerCase()} às ${U.fmtTime(x.ultimaLeitura)} · ${U.plural(x.leituras, 'leitura')}</div></div>
-                    <button class="btn btn-soft btn-sm" data-vinc="${U.esc(x.epc)}">${Icon('link')}<span>Vincular</span></button>
+                    ${Api.auth.isAdmin() ? `<button class="btn btn-soft btn-sm" data-vinc="${U.esc(x.epc)}" data-cli="${U.esc(x.clienteId || '')}">${Icon('plus')}<span>Cadastrar</span></button>` : '<span class="badge badge-danger">Não cadastrada</span>'}
                 </div>`).join('')}</div>`;
         }
 

@@ -12,6 +12,7 @@ Screens.register('leitor', {
             <div class="card card-pad reader-card" id="lrCard"></div>
             <div class="section-title"><h2>Modo de integração</h2></div>
             <div class="mode-cards" id="lrModes"></div>
+            <div id="lrCapSec"></div>
             <button class="btn btn-primary btn-block btn-lg mt-16" id="lrCalib">${Icon('scan')}<span>Abrir calibração do leitor</span></button>
             <div class="section-title"><h2>Como usar o R12</h2></div>
             <div class="card card-pad">
@@ -109,7 +110,30 @@ Screens.register('leitor', {
 
         $('#lrCalib').onclick = () => Router.go('calibracao');
 
-        const upd = () => { renderCard(); renderModes(); };
+        // forma de captura do R12 (modo teclado), usada em todas as telas de leitura
+        function renderCapture() {
+            const box = $('#lrCapSec');
+            if (Reader.mode !== 'hid') { box.innerHTML = ''; return; }
+            const atual = Capture.mode;
+            box.innerHTML = `
+                <div class="section-title"><h2>Forma de captura</h2></div>
+                <p class="hint mb-12">Como o app recebe o texto do R12. Se as leituras não chegarem, teste as opções em Calibração → Diagnóstico e escolha a que funcionar.</p>
+                <div class="mode-cards">${Capture.MODES.map(m => `
+                    <button class="mode-card ${atual === m.id ? 'active' : ''}" data-cap="${m.id}">
+                        <span class="mc-ico">${Icon(m.icon)}</span>
+                        <span><strong>${U.esc(m.label)}</strong><small>${U.esc(m.desc)}</small></span>
+                        <span class="mc-check">${Icon('check')}</span>
+                    </button>`).join('')}</div>
+                <label class="diag-toggle mt-12"><input type="checkbox" id="lrTol" ${Reader.hidTolerant ? 'checked' : ''}><span><b>Modo tolerante</b><small>Aceita teclas mais espaçadas (até 600 ms). Ligue se as leituras chegam cortadas.</small></span></label>`;
+            box.querySelectorAll('[data-cap]').forEach(b => b.onclick = () => {
+                Capture.set(b.dataset.cap); U.vibrate(6);
+                UI.toast('Forma de captura: ' + Capture.MODES.find(m => m.id === b.dataset.cap).label, 'success');
+                renderCapture();
+            });
+            box.querySelector('#lrTol').onchange = e => { Reader.setHidTolerant(e.target.checked); UI.toast(e.target.checked ? 'Modo tolerante ligado.' : 'Modo tolerante desligado.', 'info'); };
+        }
+
+        const upd = () => { renderCard(); renderModes(); renderCapture(); };
         upd();
         ctx.onDestroy(Reader.on('status', upd));
     }

@@ -23,7 +23,7 @@ Screens.register('inicio', {
         hoje.forEach(s => { s.eventos.forEach(e => { eventosHoje++; if (e.valid) epcsHoje.add(e.epc); }); });
         const comDiverg = sessoes.filter(s => s.status === 'concluida' && s.resumo.temDivergencia).length;
         const ativos = clientes.filter(c => c.situacao === 'ativo').length;
-        const semEtiqueta = pecas.filter(p => !p.epc).length;
+        const admin = user.admin;
 
         const porEtapa = DOMAIN.ETAPAS.map(e => ({ e, n: pecas.filter(p => p.status === e.id).length }));
         const max = Math.max(1, ...porEtapa.map(x => x.n));
@@ -45,7 +45,6 @@ Screens.register('inicio', {
                 <button class="kpi" data-go="pecas">
                     <div class="kpi-label">Peças cadastradas</div><span class="kpi-ico">${Icon('package')}</span>
                     <div class="kpi-value">${pecas.length}</div>
-                    ${semEtiqueta ? `<div class="kpi-foot">${semEtiqueta} sem etiqueta</div>` : ''}
                 </button>
                 <button class="kpi" data-go="clientes">
                     <div class="kpi-label">Clientes ativos</div><span class="kpi-ico">${Icon('users')}</span>
@@ -60,10 +59,10 @@ Screens.register('inicio', {
                     <div class="kpi-label">Sessões hoje</div><span class="kpi-ico">${Icon('activity')}</span>
                     <div class="kpi-value">${hoje.length}</div>
                 </button>
-                <button class="kpi warn" data-go="relatorios" data-tab-r="semvinculo">
-                    <div class="kpi-label">Etiquetas sem vínculo</div><span class="kpi-ico">${Icon('tag')}</span>
+                <button class="kpi ${semVinculo.length ? 'danger' : ''}" data-go="pecas-nao">
+                    <div class="kpi-label">Peças não cadastradas</div><span class="kpi-ico">${Icon('tag')}</span>
                     <div class="kpi-value">${semVinculo.length}</div>
-                    <div class="kpi-foot">Detectadas em leituras</div>
+                    <div class="kpi-foot">${semVinculo.length ? (admin ? 'Toque para cadastrar' : 'Aguardando cadastro') : 'Tudo cadastrado'}</div>
                 </button>
                 <button class="kpi ${comDiverg ? 'danger' : ''}" data-go="relatorios" data-tab-r="divergencias">
                     <div class="kpi-label">Sessões com divergência</div><span class="kpi-ico">${Icon('alert-triangle')}</span>
@@ -74,10 +73,10 @@ Screens.register('inicio', {
             <div class="section-title"><h2>Ações rápidas</h2></div>
             <div class="quick">
                 <button class="primary" data-go="leitura">${Icon('scan')}<span>${ativa ? 'Continuar leitura' : 'Iniciar leitura'}</span></button>
-                <button data-act="nova-peca">${Icon('package-plus')}<span>Cadastrar peça</span></button>
-                <button data-go="vincular">${Icon('link')}<span>Vincular etiqueta</span></button>
+                ${admin ? `<button data-go="cadastro">${Icon('package-plus')}<span>Cadastrar peças</span></button>` : `<button data-go="pecas">${Icon('package')}<span>Consultar peças</span></button>`}
+                <button data-go="pecas-nao">${Icon('alert-triangle')}<span>Não cadastradas</span></button>
                 <button data-go="clientes">${Icon('building')}<span>Consultar cliente</span></button>
-                <button class="full" data-go="leitor">${Icon('bluetooth')}<span>Leitor RFID</span></button>
+                <button class="full" data-go="calibracao">${Icon('bluetooth')}<span>Testar leitor R12</span></button>
             </div>
 
             <div class="section-title"><h2>Sessões recentes</h2><button class="link" data-go="historico">Ver histórico</button></div>
@@ -101,11 +100,11 @@ Screens.register('inicio', {
             if (go === 'leitura' && ativa) return Router.go('sessao-ativa', { id: ativa.id });
             if (go === 'sessao-ativa') return Router.go('sessao-ativa', { id: ativa.id });
             if (go === 'relatorios') return Router.go('relatorios', { tab: b.dataset.tabR });
+            if (go === 'pecas-nao') return Router.go('pecas', { aba: 'nao' }, { push: true });
             if (Router.TABS.includes(go)) return Router.tab(go);
             Router.go(go);
         }));
         el.querySelectorAll('[data-sessao]').forEach(b => b.addEventListener('click', () => Router.go('sessao', { id: b.dataset.sessao })));
-        el.querySelector('[data-act="nova-peca"]').onclick = () => PecaForm.open({}).then(p => { if (p) Router.refresh(); });
 
         function sessionRow(s) {
             const op = DOMAIN.operacao(s.operacao);

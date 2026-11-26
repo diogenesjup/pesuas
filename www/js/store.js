@@ -1,12 +1,13 @@
 /**
  * Persistência local (localStorage).
- * No modo demonstração é o "banco de dados" do app. Com a API real, pode
- * continuar servindo como cache offline e para a sessão de leitura em andamento.
+ * Os dados vêm da API (WC Hub). Aqui ficam só:
+ *   - preferências (modo do leitor, filtros…)
+ *   - a sessão de leitura em andamento (enviada à API ao concluir)
+ *   - a fila de envios que falharam por falta de internet
+ *   - cópias para uso offline (clientes, peças)
  */
 window.Store = (function () {
     const P = CONFIG.STORAGE_PREFIX;
-    const DB_KEY = P + 'db';
-    let db = null;
 
     function read(key, fallback) {
         try {
@@ -21,69 +22,11 @@ window.Store = (function () {
         } catch (e) { console.warn('Store.write', e); }
     }
 
-    function load() {
-        if (db) return db;
-        try { db = JSON.parse(localStorage.getItem(DB_KEY)); } catch (e) { db = null; }
-        if (!db || db.version !== 2) { db = SEED.build(); save(); }
-        return db;
-    }
-    function save() {
-        try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch (e) { console.warn('Store.save', e); }
-    }
-    function reset() { db = SEED.build(); save(); return db; }
+    /** Índice síncrono das peças já carregadas da API (usado por leitor/sessão em tempo real). */
+    function index() { return Api.indexSync(); }
 
-    function index() {
-        const d = load();
-        const byEpc = new Map(), byId = new Map(), clientes = new Map();
-        d.pecas.forEach(p => { byId.set(p.id, p); if (p.epc) byEpc.set(p.epc, p); });
-        d.clientes.forEach(c => clientes.set(c.id, c));
-        return { byEpc, byId, clientes };
-    }
+    // limpa o banco fake de versões anteriores do app
+    try { localStorage.removeItem(P + 'db'); } catch (e) { }
 
-    /**
-     * A massa de demonstração foi criada com clientes fictícios (c1, c2, c3…).
-     * Quando os clientes passam a vir da API, as peças e sessões de demonstração
-     * são redistribuídas entre clientes reais, para as telas continuarem coerentes.
-     */
-    function remapDemoClientes(apiClientes) {
-        const d = load();
-        if (d.clientesRemapeados || !apiClientes || !apiClientes.length) return;
-        const ativos = apiClientes.filter(c => c.situacao === 'ativo');
-        const usados = new Set();
-        const escolher = re => {
-            const c = ativos.find(x => !usados.has(x.id) && re.test(x.nome + ' ' + x.tipo)) || ativos.find(x => !usados.has(x.id));
-            if (c) usados.add(c.id);
-            return c;
-        };
-        const mapa = {
-            c1: escolher(/hotel|ibis|novotel|pousada/i),
-            c2: escolher(/hospital|cl[ií]nica|humap|sa[uú]de/i),
-            c3: escolher(/restaurante|buffet|goma|ind[uú]stria/i)
-        };
-        const prefixo = nome => {
-            const p = String(nome).normalize('NFD').replace(/[^A-Za-z0-9 ]/g, '').trim().split(/\s+/).filter(Boolean);
-            return ((p[0] || 'X')[0] + ((p[1] || p[0] || 'X')[p[1] ? 0 : 1] || 'X')).toUpperCase();
-        };
-        const prefixos = {}, emUso = new Set();
-        Object.keys(mapa).forEach(k => {
-            if (!mapa[k]) return;
-            let pf = prefixo(mapa[k].nome), n = 2;
-            while (emUso.has(pf)) pf = pf.slice(0, 2) + n++;
-            emUso.add(pf); prefixos[k] = pf;
-        });
-        d.pecas.forEach(p => {
-            const c = mapa[p.clienteId];
-            if (!c) return;
-            p.codigo = p.codigo.replace(/^[A-Z0-9]+-/, prefixos[p.clienteId] + '-');
-            p.clienteId = c.id;
-        });
-        d.sessoes.forEach(s => { if (mapa[s.clienteId]) s.clienteId = mapa[s.clienteId].id; });
-        d.clientesRemapeados = true;
-        save();
-    }
-
-    return {
-        get db() { return load(); },
-        load, save, reset, read, write, index, remapDemoClientes
-    };
+    return { read, write, index };
 })();

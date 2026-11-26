@@ -75,6 +75,7 @@ window.Reader = (function () {
             if (!onlyKnown && r < 0.06) return { epc: 'E28011FF' + U.pad(U.rand(0, 99999999), 8) + '0000' + U.rand(1000, 9999) };
             if (!onlyKnown && r < 0.08) return { epc: 'ZZ-' + U.rand(100, 999) }; // leitura corrompida
             // a tela de sessão pode indicar as peças "esperadas" para a demo ficar realista
+            if (!known.length) return { epc: 'E280699500005' + Date.now().toString(16).toUpperCase().slice(-11) };
             const pool = (Reader.simPool || []).filter(e => idx.byEpc.has(e));
             const p = pool.length && Math.random() < 0.85 ? idx.byEpc.get(U.pick(pool)) : U.pick(known);
             return { epc: p.epc, tid: p.tid, rssi: -U.rand(38, 72) };
@@ -353,3 +354,51 @@ window.Reader = (function () {
 
     return Reader;
 })();
+
+
+/**
+ * Campo de captura do R12 (modo teclado), conforme a forma escolhida na tela Leitor:
+ *   campo   - campo que não abre o teclado virtual (padrão)
+ *   teclado - campo comum: abre o teclado e mostra o texto que chega
+ *   global  - sem campo: escuta as teclas direto na tela
+ *
+ *   el.innerHTML = Capture.html('saCap');
+ *   const cap = Capture.init(el, 'saCap', ctx);   // cap.refocus() depois de fechar um modal
+ */
+window.Capture = {
+    MODES: [
+        { id: 'campo', label: 'Campo sem teclado', desc: 'Padrão. Um campo recebe o texto do R12 sem abrir o teclado do celular.', icon: 'keyboard' },
+        { id: 'teclado', label: 'Campo com teclado', desc: 'Abre o teclado do celular e mostra o texto chegando. Use se o padrão falhar.', icon: 'edit' },
+        { id: 'global', label: 'Sem campo', desc: 'Escuta as teclas direto na tela, sem campo focado.', icon: 'scan' }
+    ],
+    get mode() { return Store.read('hidCaptura', CONFIG.RFID.DEFAULT_CAPTURE); },
+    set(mode) { Store.write('hidCaptura', mode); },
+
+    html(id) {
+        if (Reader.mode !== 'hid') return '';
+        const m = this.mode;
+        if (m === 'global') return `<div class="capture-hint">${Icon('scan')}<span>Escutando o leitor nesta tela. Aperte o gatilho.</span></div>`;
+        return `<div class="capture" id="${id}Wrap">
+            <span class="input-ico" style="position:absolute;left:14px;top:15px;color:var(--muted)">${Icon('keyboard')}</span>
+            <textarea class="input input-mono capture-area" rows="1" id="${id}" data-hid-capture="1"
+                inputmode="${m === 'teclado' ? 'text' : 'none'}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"
+                placeholder="${m === 'teclado' ? 'O texto do R12 aparece aqui' : 'Toque aqui se as leituras não aparecerem'}"></textarea>
+        </div>`;
+    },
+
+    init(root, id, ctx) {
+        const field = root.querySelector('#' + id);
+        const refocus = () => {
+            if (Reader.mode !== 'hid' || (ctx && !ctx.alive)) return;
+            if (field) field.focus({ preventScroll: true });
+            else if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+        };
+        if (field) {
+            const wrap = root.querySelector('#' + id + 'Wrap');
+            field.addEventListener('focus', () => wrap && wrap.classList.add('listening'));
+            field.addEventListener('blur', () => wrap && wrap.classList.remove('listening'));
+        }
+        setTimeout(refocus, 350);
+        return { field, refocus };
+    }
+};

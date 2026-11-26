@@ -32,7 +32,6 @@ window.App = (function () {
         await U.sleep(700);
         for (const p of steps) {
             fill.style.width = p + '%';
-            if (p === 41) Store.load();
             await U.sleep(p === 100 ? 600 : U.rand(520, 780));
         }
     }
@@ -48,7 +47,6 @@ window.App = (function () {
         if (shellReady) return;
         shellReady = true;
         Icon.hydrate(document.getElementById('app'));
-        document.getElementById('demoBar').classList.toggle('hidden', !CONFIG.DEMO_MODE);
 
         document.querySelectorAll('#tabbar [data-tab]').forEach(b => b.addEventListener('click', () => { U.vibrate(8); Router.tab(b.dataset.tab); }));
         document.getElementById('app').addEventListener('click', e => {
@@ -62,9 +60,10 @@ window.App = (function () {
         renderReaderPill(Reader.state);
 
         Api.events.on('unauthorized', () => {
-            UI.toast('Sua sessão expirou. Entre novamente.', 'warning');
+            UI.toast('Seu acesso não está mais ativo. Entre novamente.', 'warning');
             logout(true);
         });
+        Api.events.on('sincronizado', r => UI.toast(U.plural(r.enviados, 'coleta pendente enviada', 'coletas pendentes enviadas') + ' para a API.', 'success'));
     }
 
     function renderReaderPill(st) {
@@ -91,11 +90,14 @@ window.App = (function () {
         Router.reset('inicio');
         // O R12 é um "teclado": basta começar a escutar, não há conexão a abrir
         if (Reader.mode === 'hid' && !Reader.connected) Reader.connect().catch(() => { });
+        // confere se o colaborador continua ativo e envia coletas que ficaram sem internet
+        Api.auth.refresh().catch(() => { });
+        Api.sessoes.enviarPendentes().catch(() => { });
     }
 
     async function logout(silent) {
         if (!silent) {
-            const ok = await UI.confirm({ tone: 'info', icon: 'log-out', title: 'Sair da conta?', message: 'Você precisará entrar novamente com seu e-mail e senha.', confirm: 'Sair' });
+            const ok = await UI.confirm({ tone: 'info', icon: 'log-out', title: 'Sair da conta?', message: 'Você precisará entrar novamente com seu celular.', confirm: 'Sair' });
             if (!ok) return;
         }
         try { await Reader.disconnect(); } catch (e) { }

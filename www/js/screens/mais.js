@@ -5,47 +5,44 @@ Screens.register('mais', {
     title: 'Mais',
     render(el) {
         const u = Api.auth.user();
+        const pend = Api.sessoes.pendentes();
+        const itens = [
+            ['historico', 'history', 'Histórico', 'Sessões de leitura realizadas'],
+            ['relatorios', 'bar-chart', 'Relatórios', 'Indicadores, movimentações e peças não cadastradas'],
+            u.admin ? ['cadastro', 'package-plus', 'Cadastrar peças', 'Ler etiquetas e cadastrar peças na API'] : null,
+            ['calibracao', 'scan', 'Calibração do leitor', 'Testar o R12 e procurar etiquetas na API'],
+            ['leitor', 'bluetooth', 'Leitor', 'Modo de conexão e forma de captura'],
+            ['perfil', 'user-circle', 'Meu perfil', 'Dados do seu cadastro']
+        ].filter(Boolean);
         el.innerHTML = `
             <div class="page-head"><div><h1>Mais</h1></div></div>
             <button class="card profile-card" style="width:100%;text-align:left" data-to="perfil">
                 <span class="avatar">${U.esc(U.initials(u.nome))}</span>
-                <div style="flex:1"><strong>${U.esc(u.nome)}</strong><small>${U.esc(u.email)}</small></div>
-                <span class="li-chev">${Icon('chevron-right')}</span>
+                <div style="flex:1;min-width:0"><strong>${U.esc(u.nome)}</strong><small>${U.esc(u.cargo || u.setor || '')}</small></div>
+                <span class="badge ${u.admin ? 'badge-info' : 'badge-muted'}">${U.esc(u.perfil)}</span>
             </button>
+            ${pend ? `
+            <div class="alert-box alert-warning mt-12">${Icon('wifi-off')}<div><p><b>${U.plural(pend, 'envio pendente', 'envios pendentes')}.</b> Coletas feitas sem internet aguardam para ir à API.</p>
+                <button class="btn btn-ghost btn-sm" id="mSync">${Icon('refresh')}<span>Enviar agora</span></button></div></div>` : ''}
             <div class="list mt-16">
-                ${[
-                ['historico', 'history', 'Histórico', 'Sessões de leitura realizadas'],
-                ['relatorios', 'bar-chart', 'Relatórios', 'Indicadores, movimentações e divergências'],
-                ['vincular', 'link', 'Vincular etiqueta', 'Associar EPC a uma peça'],
-                ['calibracao', 'scan', 'Calibração do leitor', 'Testar o R12 e procurar etiquetas na API'],
-                ['leitor', 'bluetooth', 'Leitor', 'Conexão e modo de integração'],
-                ['perfil', 'user-circle', 'Meu perfil', 'Dados da conta']
-            ].map(([to, ic, t, s]) => `
+                ${itens.map(([to, ic, t, s]) => `
                 <button class="list-item" data-to="${to}">
                     <span class="li-ico">${Icon(ic)}</span>
                     <div class="li-main"><div class="li-title">${t}</div><div class="li-sub">${s}</div></div>
                     <span class="li-chev">${Icon('chevron-right')}</span>
                 </button>`).join('')}
             </div>
-            ${CONFIG.DEMO_MODE ? `
-            <div class="list mt-16">
-                <button class="list-item" id="mReset">
-                    <span class="li-ico" style="background:var(--warning-bg);color:var(--warning)">${Icon('refresh')}</span>
-                    <div class="li-main"><div class="li-title">Restaurar dados de demonstração</div><div class="li-sub">Volta a massa fake ao estado inicial</div></div>
-                </button>
-            </div>` : ''}
             <button class="btn btn-ghost btn-block btn-lg mt-16" id="mOut">${Icon('log-out')}<span>Sair</span></button>
-            <div class="app-version">Water Clean · ${CONFIG.APP_NAME} v${CONFIG.VERSION}${CONFIG.DEMO_MODE ? ' · demonstração' : ''}</div>`;
+            <div class="app-version">Water Clean · ${CONFIG.APP_NAME} v${CONFIG.VERSION}</div>`;
 
         el.querySelectorAll('[data-to]').forEach(b => b.onclick = () => Router.go(b.dataset.to));
         el.querySelector('#mOut').onclick = () => App.logout();
-        const r = el.querySelector('#mReset');
-        if (r) r.onclick = async () => {
-            const ok = await UI.confirm({ tone: 'warning', icon: 'refresh', title: 'Restaurar dados?', message: 'Todas as peças, clientes e sessões criadas neste dispositivo serão substituídas pela massa de demonstração original.', confirm: 'Restaurar' });
-            if (!ok) return;
-            Store.reset();
-            UI.toast('Dados de demonstração restaurados.', 'success');
-        };
+        const sync = el.querySelector('#mSync');
+        if (sync) sync.onclick = () => UI.busy(sync, async () => {
+            const r = await Api.sessoes.enviarPendentes();
+            if (r.restantes) UI.toast('Ainda sem conexão com a API. Tente de novo mais tarde.', 'warning');
+            Router.refresh();
+        });
     }
 });
 
@@ -54,30 +51,28 @@ Screens.register('perfil', {
     title: 'Meu perfil',
     render(el) {
         const u = Api.auth.user();
+        const tel = u.telefone.length === 11 ? '(' + u.telefone.slice(0, 2) + ') ' + u.telefone.slice(2, 7) + '-' + u.telefone.slice(7) : u.telefone;
         el.innerHTML = `
             ${Router.backLink()}
             <div class="page-head"><div><h1>Meu perfil</h1></div></div>
             <div class="card card-pad">
                 <div class="row-flex mb-12">
-                    <span class="avatar lg" id="pfAv">${U.esc(U.initials(u.nome))}</span>
+                    <span class="avatar lg">${U.esc(U.initials(u.nome))}</span>
                     <div class="grow">
                         <div style="font-weight:700">${U.esc(u.nome)}</div>
-                        <div class="muted" style="word-break:break-all;font-size:13px">${U.esc(u.email)}</div>
+                        <span class="badge ${u.admin ? 'badge-info' : 'badge-muted'} mt-8">${U.esc(u.perfil)}</span>
                     </div>
                 </div>
-                <div class="field"><label>Nome</label><input class="input" id="pfNome" value="${U.esc(u.nome)}"></div>
-                <button class="btn btn-primary" id="pfSave">${Icon('check')}<span>Salvar</span></button>
-                <p class="hint mt-16">Alteração de senha ficará disponível com a autenticação real no servidor.</p>
+                <div class="info-grid mt-12">
+                    <div class="ig"><small>Celular</small><span>${U.esc(tel)}</span></div>
+                    <div class="ig"><small>Matrícula</small><span>${U.esc(u.matricula || '—')}</span></div>
+                    <div class="ig"><small>Cargo</small><span>${U.esc(u.cargo || '—')}</span></div>
+                    <div class="ig"><small>Setor</small><span>${U.esc(u.setor || '—')}</span></div>
+                </div>
+                <div class="api-source mt-16">${Icon('shield-check')}<span>Dados do cadastro de colaboradores · altere com o RH</span></div>
+                <p class="hint mt-16">${u.admin
+                ? 'Como administrador, você pode cadastrar peças, editar e cadastrar as peças que aparecem como não cadastradas.'
+                : 'Você pode fazer leituras e coletas. Peças novas são cadastradas por um administrador.'}</p>
             </div>`;
-        const nome = el.querySelector('#pfNome');
-        nome.oninput = () => { el.querySelector('#pfAv').textContent = U.initials(nome.value) || '?'; nome.classList.remove('invalid'); };
-        el.querySelector('#pfSave').onclick = async ev => {
-            const v = nome.value.trim();
-            if (v.length < 3) { nome.classList.add('invalid'); return UI.toast('Informe seu nome completo.', 'warning'); }
-            await UI.busy(ev.currentTarget, async () => {
-                try { await Api.auth.updateMe({ nome: v }); UI.toast('Perfil atualizado.', 'success'); }
-                catch (e) { UI.toast(UI.errorMessage(e), 'error'); }
-            });
-        };
     }
 });

@@ -24,8 +24,9 @@ Screens.register('sessao', {
                     <h1>Sessão #${s.numero}</h1>
                     <p>${U.esc(op.label)} · ${U.esc(md.label)}</p>
                 </div>
-                ${UI.badgeSessao(s.status)}
+                ${s.pendente ? '<span class="badge badge-warning">Envio pendente</span>' : UI.badgeSessao(s.status)}
             </div>
+            ${s.pendente ? `<div class="alert-box alert-warning mb-12">${Icon('wifi-off')}<p><b>Coletas ainda não enviadas.</b> Ficaram salvas neste aparelho e vão para a API assim que houver internet.</p></div>` : ''}
             <div class="btn-row no-print mb-12">
                 <button class="btn btn-ghost btn-sm" id="ssCsv">${Icon('download')}<span>CSV</span></button>
                 <button class="btn btn-ghost btn-sm" id="ssPrint">${Icon('printer')}<span>Imprimir</span></button>
@@ -36,7 +37,7 @@ Screens.register('sessao', {
             <div class="alert-box alert-danger mb-12">${Icon('alert-triangle')}<div><p><b>Sessão com divergência.</b>
                 ${[sum.divergentes.length ? U.plural(sum.divergentes.length, 'peça divergente', 'peças divergentes') : '',
                     sum.faltantes.length ? U.plural(sum.faltantes.length, 'faltante') : '',
-                    sum.semCadastro.length ? U.plural(sum.semCadastro.length, 'etiqueta sem cadastro', 'etiquetas sem cadastro') : ''].filter(Boolean).join(' · ')}</p></div></div>` : ''}
+                    sum.semCadastro.length ? U.plural(sum.semCadastro.length, 'peça não cadastrada', 'peças não cadastradas') : ''].filter(Boolean).join(' · ')}</p></div></div>` : ''}
 
             <div class="card card-pad">
                 <div class="info-grid">
@@ -53,7 +54,7 @@ Screens.register('sessao', {
 
             <div class="kpis">
                 <div class="kpi hero"><div class="kpi-label">Peças reconhecidas</div><div class="kpi-value">${sum.reconhecidas.length}</div></div>
-                <div class="kpi ${sum.semCadastro.length ? 'warn' : ''}"><div class="kpi-label">Etiquetas sem cadastro</div><div class="kpi-value">${sum.semCadastro.length}</div></div>
+                <div class="kpi ${sum.semCadastro.length ? 'danger' : ''}"><div class="kpi-label">Não cadastradas</div><div class="kpi-value">${sum.semCadastro.length}</div></div>
                 <div class="kpi"><div class="kpi-label">Eventos recebidos</div><div class="kpi-value">${sum.eventos}</div></div>
                 <div class="kpi"><div class="kpi-label">Leituras repetidas</div><div class="kpi-value">${sum.repetidas}</div></div>
                 <div class="kpi"><div class="kpi-label">Inválidos</div><div class="kpi-value">${sum.invalidos}</div></div>
@@ -89,13 +90,11 @@ Screens.register('sessao', {
             </div>`;
         });
         if (sum.semCadastro.length) {
-            html += `<div class="card group-card unknown" style="margin-bottom:12px">
-                <div class="group-head"><strong>Etiquetas sem cadastro</strong><span class="badge badge-warning">${sum.semCadastro.length}</span></div>
-                ${sum.semCadastro.map(r => {
-                const ainda = snap.semVinculo.some(x => x.epc === r.epc);
-                return `<div class="read-item"><div class="li-main"><div class="li-epc">${U.esc(r.epc)}</div><div class="li-sub">${ainda ? 'Ainda sem vínculo' : 'Já vinculada a uma peça'}</div></div>
-                    <div class="li-end">${ainda ? `<button class="btn btn-soft btn-sm" data-vinc="${U.esc(r.epc)}">${Icon('link')}<span>Vincular</span></button>` : ''}<small>${U.fmtTime(r.ts, true)}</small></div></div>`;
-            }).join('')}
+            const admin = Api.auth.isAdmin();
+            html += `<div class="card group-card diverg" style="margin-bottom:12px">
+                <div class="group-head"><strong>Peças não cadastradas</strong><span class="badge badge-danger">${sum.semCadastro.length}</span></div>
+                ${sum.semCadastro.map(r => `<div class="read-item nao-cad"><div class="li-main"><div class="li-epc">${U.esc(r.epc)}</div><div class="li-sub">Coleta registrada · ${admin ? 'cadastre para reconhecer a peça' : 'aguardando cadastro por um administrador'}</div></div>
+                    <div class="li-end">${admin ? `<button class="btn btn-soft btn-sm" data-vinc="${U.esc(r.epc)}">${Icon('plus')}<span>Cadastrar</span></button>` : '<span class="badge badge-danger">Não cadastrada</span>'}<small>${U.fmtTime(r.ts, true)}</small></div></div>`).join('')}
             </div>`;
         }
         if (sum.faltantes.length) {
@@ -107,7 +106,7 @@ Screens.register('sessao', {
         el.querySelector('#ssGroups').innerHTML = html || UI.empty('radio', 'Nenhuma peça lida', 'Esta sessão não recebeu leituras válidas.');
 
         el.querySelectorAll('[data-peca]').forEach(b => b.onclick = () => PecaForm.open({ id: b.dataset.peca }).then(r => { if (r) Router.refresh(); }));
-        el.querySelectorAll('[data-vinc]').forEach(b => b.onclick = () => Router.go('vincular', { epc: b.dataset.vinc }));
+        el.querySelectorAll('[data-vinc]').forEach(b => b.onclick = () => PecaForm.open({ epc: b.dataset.vinc, clienteId: s.clienteId || '' }).then(r => { if (r) Router.refresh(); }));
         const nb = el.querySelector('#ssNew');
         if (nb) nb.onclick = () => Router.tab('leitura');
 

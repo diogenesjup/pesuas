@@ -184,11 +184,13 @@ Screens.register('sessao-ativa', {
     title: 'Sessão',
     async render(el, params, ctx) {
         el.innerHTML = UI.skeleton(3);
-        const [sessao, clientes] = await Promise.all([Api.sessoes.get(params.id), Api.clientes.list()]);
+        const [sessao, clientes] = await Promise.all([Api.sessoes.get(params.id), Api.clientes.list(), Api.pecas.list()]);
         if (sessao.status !== 'em_andamento') { Router.go('sessao', { id: sessao.id }, { replace: true }); return; }
 
         const cliMap = new Map(clientes.map(c => [c.id, c]));
-        let idx = Store.index();
+        let idx = Api.indexSync();
+        const admin = Api.auth.isAdmin();
+        let capture = null;
         let lastNewEpc = null;
         const op = DOMAIN.operacao(sessao.operacao);
         const md = DOMAIN.modo(sessao.modo);
@@ -285,17 +287,9 @@ Screens.register('sessao-ativa', {
                 </div>`;
                 box.querySelectorAll('[data-sim]').forEach(b => b.onclick = () => simulate(b.dataset.sim));
             } else if (mode === 'hid') {
-                box.innerHTML = `
-                <div class="card card-pad">
-                    <div class="card-title">${Icon('keyboard')}<h3>Captura do leitor (modo teclado)</h3></div>
-                    <div class="capture"><span class="input-ico" style="position:absolute;left:14px;top:15px;color:var(--muted)">${Icon('scan')}</span>
-                    <textarea class="input input-mono capture-area" rows="1" data-hid-capture="1" inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" id="saHid" placeholder="Toque aqui e dispare o leitor"></textarea></div>
-                    <p class="hint mt-8">Se as leituras não aparecerem, toque no campo e aperte o gatilho de novo. Problemas? Use Mais → Calibração do leitor.</p>
-                </div>`;
-                // o driver do R12 lê este campo sozinho (data-hid-capture)
-                const inp = box.querySelector('#saHid');
-                inp.onfocus = () => inp.parentElement.classList.add('listening');
-                inp.onblur = () => inp.parentElement.classList.remove('listening');
+                // o driver do R12 lê este campo sozinho (forma de captura escolhida na tela Leitor)
+                box.innerHTML = Capture.html('saHid') + `<p class="hint mt-8">Se as leituras não aparecerem, toque no campo e aperte o gatilho de novo. Problemas? Use Mais → Calibração do leitor.</p>`;
+                capture = Capture.init(box, 'saHid', ctx);
             } else box.innerHTML = '';
         };
 
@@ -338,9 +332,9 @@ Screens.register('sessao-ativa', {
                 cap.dataset.last = '1';
                 cap.innerHTML = !ev.valid ? `<span style="color:var(--danger)">Leitura inválida descartada</span>` :
                     p ? `<b>${U.esc(p.codigo)}</b> · ${U.esc(p.tipo)}${isNew ? '' : ' <span class="muted">(repetida)</span>'}` :
-                        `<span style="color:var(--warning)">Etiqueta sem cadastro</span> <span class="mono">${U.esc(ev.epc.slice(-8))}</span>`;
+                        `<span style="color:var(--danger)"><b>Peça não cadastrada</b> · coleta registrada</span> <span class="mono">${U.esc(ev.epc.slice(-8))}</span>`;
             }
-            U.vibrate(isNew ? 10 : 4);
+            U.vibrate(isNew ? (ev.valid && !p ? [30, 60, 30] : 10) : 4);
             renderLists();
         };
         ctx.onDestroy(Reader.on('tag', onTag));
@@ -388,11 +382,11 @@ Screens.register('sessao-ativa', {
                 </div>`;
             });
             if (sum.semCadastro.length) {
-                html += `<div class="card group-card unknown" style="margin-bottom:12px">
-                    <div class="group-head"><strong>Etiquetas sem cadastro</strong><span class="badge badge-warning">${sum.semCadastro.length}</span></div>
-                    ${sum.semCadastro.map(r => `<div class="read-item ${r.epc === lastNewEpc ? 'new' : ''}">
-                        <div class="li-main"><div class="li-epc">${U.esc(r.epc)}</div><div class="li-sub">Será listada em “Etiquetas sem vínculo”.</div></div>
-                        <div class="li-end"><small>${U.fmtTime(r.ts, true)}</small></div></div>`).join('')}
+                html += `<div class="card group-card diverg" style="margin-bottom:12px">
+                    <div class="group-head"><strong>Peças não cadastradas</strong><span class="badge badge-danger">${sum.semCadastro.length}</span></div>
+                    ${sum.semCadastro.map(r => `<div class="read-item nao-cad ${r.epc === lastNewEpc ? 'new' : ''}">
+                        <div class="li-main"><div class="li-epc">${U.esc(r.epc)}</div><div class="li-sub">${admin ? 'A coleta será registrada. Cadastre para reconhecer a peça.' : 'A coleta será registrada e fica em vermelho até um administrador cadastrar.'}</div></div>
+                        <div class="li-end">${admin ? `<button class="btn btn-soft btn-sm" data-cad="${U.esc(r.epc)}">${Icon('plus')}<span>Cadastrar</span></button>` : ''}<small>${U.fmtTime(r.ts, true)}</small></div></div>`).join('')}
                 </div>`;
             }
             if (sum.faltantes.length) {
@@ -402,6 +396,12 @@ Screens.register('sessao-ativa', {
                 </div>`;
             }
             box.innerHTML = html;
+            box.querySelectorAll('[data-cad]').forEach(b => b.onclick = async () => {
+                const r = await PecaForm.open({ epc: b.dataset.cad, clienteId: sessao.clienteId || '' });
+                idx = Api.indexSync();
+                renderLists();
+                if (r && capture) capture.refocus();
+            });
         }
 
         function readItem(r) {
@@ -443,23 +443,28 @@ Screens.register('sessao-ativa', {
                     ${alvo ? `<div><span>Passarão para “${alvo.label}”</span><b>${mov}</b></div>` : ''}
                     <div><span>Divergências</span><b style="color:${sum.divergentes.length ? 'var(--danger)' : 'inherit'}">${sum.divergentes.length}</b></div>
                     ${sessao.modo === 'lote' ? `<div><span>Faltantes do lote</span><b style="color:${sum.faltantes.length ? 'var(--danger)' : 'inherit'}">${sum.faltantes.length}</b></div>` : ''}
-                    <div><span>Etiquetas sem cadastro</span><b>${sum.semCadastro.length}</b></div>
+                    <div><span>Não cadastradas (ficam em vermelho)</span><b style="color:${sum.semCadastro.length ? 'var(--danger)' : 'inherit'}">${sum.semCadastro.length}</b></div>
                 </div>
                 <div class="field mt-16" style="margin-bottom:0"><label>Observações</label><textarea class="textarea" id="finObs" placeholder="Opcional">${U.esc(sessao.observacoes || '')}</textarea></div>
             </div>`);
             const ok = await UI.modal({
                 tone: sum.temDivergencia ? 'warning' : 'success', icon: 'clipboard-check',
                 title: 'Concluir sessão #' + sessao.numero + '?',
-                message: alvo ? 'A etapa das peças é atualizada somente agora, na conclusão.' : 'Inventário não altera a etapa das peças.',
+                message: (alvo ? 'A etapa das peças é atualizada agora, na conclusão.' : 'Inventário não altera a etapa das peças.') + ' As coletas serão enviadas para a API da Water Clean.',
                 content,
                 actions: [{ label: 'Voltar', value: false, variant: 'ghost' }, { label: 'Concluir', value: true, variant: 'primary' }]
             });
             if (!ok) return;
-            const l = UI.loading('Concluindo sessão…');
+            const l = UI.loading('Enviando coletas para a API…');
             try {
-                await Api.sessoes.concluir(sessao.id, content.querySelector('#finObs').value.trim());
+                const r = await Api.sessoes.concluir(sessao.id, content.querySelector('#finObs').value.trim());
                 l.close();
-                UI.toast('Sessão #' + sessao.numero + ' concluída.', 'success', { title: mov ? U.plural(mov, 'peça movimentada', 'peças movimentadas') : undefined });
+                if (r.vazia) {
+                    UI.toast('Sessão sem leituras: nada foi enviado.', 'info');
+                    return Router.tab('leitura');
+                }
+                if (r.pendente) UI.toast('Sem internet: as coletas ficaram salvas no aparelho e serão enviadas assim que houver conexão.', 'warning', { title: 'Sessão #' + sessao.numero + ' concluída', duration: 6000 });
+                else UI.toast('Sessão #' + sessao.numero + ' enviada para a API.', 'success', { title: mov ? U.plural(mov, 'peça movimentada', 'peças movimentadas') : undefined });
                 Router.go('sessao', { id: sessao.id, fromActive: true }, { replace: true });
             } catch (e) { l.close(); UI.toast(UI.errorMessage(e), 'error'); }
         };

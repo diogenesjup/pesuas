@@ -1,54 +1,33 @@
 /**
  * Configuração global do app.
- *
- * Quando a API real existir:
- *   1. Defina API.BASE_URL
- *   2. Mude DEMO_MODE para false
- * Todas as telas consomem dados via `Api` (js/api.js), que decide entre
- * o mock local (Store + massa fake) e as chamadas HTTP reais.
+ * Todos os dados vêm da API da Water Clean (WC Hub); veja js/api.js.
  */
 window.CONFIG = {
     APP_NAME: 'RFID-WC',
-    VERSION: '1.0.0',
+    VERSION: '1.1.0',
 
-    // true  = usa massa de dados fake salva no dispositivo (localStorage)
-    // false = consome a API real definida em API.BASE_URL
-    DEMO_MODE: true,
-
-    API: {
-        BASE_URL: 'https://api.waterclean.com.br/v1',
-        TIMEOUT_MS: 15000,
-        // Endpoints esperados (ajustar quando o contrato da API for definido)
-        ENDPOINTS: {
-            LOGIN: '/auth/login',
-            FORGOT: '/auth/forgot-password',
-            ME: '/me',
-            CLIENTES: '/clientes',
-            PECAS: '/pecas',
-            SESSOES: '/sessoes',
-            ETIQUETAS_SEM_VINCULO: '/etiquetas/sem-vinculo',
-            VINCULOS: '/etiquetas/vinculos'
-        }
-    },
-
-    // API real da empresa (WC Hub · https://wchub.com.br/documentacao)
-    // Hoje usada para: clientes (somente leitura) e consulta de etiquetas na Calibração.
+    // API da empresa (WC Hub · https://wchub.com.br/documentacao)
     // ATENÇÃO: a chave fica dentro do app instalado. Use uma chave exclusiva do app,
     // que possa ser revogada no WC Hub se o aparelho for perdido.
     WCHUB: {
         BASE_URL: 'https://wqtcxgedpelbvcasasuv.supabase.co/functions/v1/api',
         API_KEY: 'wc_f3d7b6c78af2133ab01f258dec7e76c19deac41a50c57bd65ab95f381b78f748',
         TIMEOUT_MS: 15000,
-        CLIENTES_REAIS: true,          // menu Clientes lê da API (somente leitura)
-        CACHE_CLIENTES_MIN: 5          // reaproveita a lista por alguns minutos
+        CACHE_CLIENTES_MIN: 5
     },
 
-    // Latência simulada do mock (ms), para os loaders aparecerem como no real
-    MOCK_LATENCY: [120, 320],
+    // Login (provisório): colaborador ativo da API, usuário e senha = celular cadastrado.
+    // A API não tem perfil de acesso; é administrador quem se encaixar nestas regras.
+    AUTH: {
+        ADMIN_CARGOS: /supervis|administra|encarregad|gerente|diretor|coordena/i,
+        ADMIN_SETORES: /administra/i,
+        ADMIN_TELEFONES: []          // celulares extras com acesso de admin, ex.: ['67999990000']
+    },
 
     // Leitor RFID
     RFID: {
-        DEFAULT_MODE: 'hid',         // simulated | hid | ble | native
+        DEFAULT_MODE: 'hid',         // hid | simulated | ble | native
+        DEFAULT_CAPTURE: 'campo',    // como o R12 (modo teclado) é capturado: campo | teclado | global
         HID_TERMINATOR: 'Enter',
         // Leitores em modo teclado digitam muito rápido: intervalo máximo entre teclas
         // de uma mesma leitura e tempo sem teclas para encerrar uma leitura sem Enter
