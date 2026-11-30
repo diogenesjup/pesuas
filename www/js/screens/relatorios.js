@@ -242,8 +242,8 @@ Screens.register('relatorios', {
                 semVinculo.forEach(x => rows.push([x.epc, x.tid || '', U.fmtDateTime(x.primeiraLeitura), U.fmtDateTime(x.ultimaLeitura), x.leituras]));
                 name = 'relatorio-etiquetas-sem-vinculo';
             } else {
-                rows = [['Código', 'Cliente', 'Tipo', 'Descrição', 'Etapa', 'EPC', 'Conservação']];
-                pecas.forEach(p => rows.push([p.codigo, cliName(p.clienteId), p.tipo, p.descricao, DOMAIN.etapa(p.status).label, p.epc || '', p.conservacao]));
+                rows = [['Peça', 'Cliente', 'Tipo', 'Descrição', 'Etapa', 'Etiqueta (EPC)', 'Peso médio (kg)']];
+                pecas.forEach(p => rows.push([p.codigo, cliName(p.clienteId), p.tipo, p.descricao, DOMAIN.etapa(p.status).label, p.epc || '', p.pesoMedio == null ? '' : p.pesoMedio]));
                 name = 'relatorio-pecas';
             }
             U.exportFile(name + '.csv', U.csv(rows));

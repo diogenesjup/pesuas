@@ -7,7 +7,7 @@ window.PecaForm = (function () {
 
     /**
      * Abrir peça existente:  PecaForm.open({ id })
-     * Cadastrar nova (admin): PecaForm.open({ epc, clienteId?, tipo?, nome? })
+     * Cadastrar nova (admin): PecaForm.open({ epc?, clienteId?, tipo?, nome? })  — sem epc = cadastro manual
      * @returns Promise<peca | 'deleted' | null>
      */
     async function open(o) {
@@ -32,7 +32,7 @@ window.PecaForm = (function () {
         const editavel = admin;
         const p = peca || {
             epc: U.cleanEpc(o.epc || ''), nome: o.nome || '', clienteId: o.clienteId || '', tipo: o.tipo || DOMAIN.TIPOS[0],
-            descricao: '', tamanho: '', cor: '', conservacao: 'Boa', status: 'cadastrada', observacoes: ''
+            descricao: '', pesoMedio: null, status: 'cadastrada'
         };
         let novaEtiqueta = null;
 
@@ -52,11 +52,12 @@ window.PecaForm = (function () {
                     <span class="li-ico" style="width:40px;height:40px">${Icon('tag')}</span>
                     <div class="grow">
                         <div style="font-weight:600;font-size:13px">Etiqueta RFID</div>
-                        <div class="li-epc" id="pfEpc" style="word-break:break-all;white-space:normal;font-size:13px">${U.esc(p.epc)}</div>
+                        <div class="li-epc ${p.epc ? '' : 'none'}" id="pfEpc" style="word-break:break-all;white-space:normal;font-size:13px">${p.epc ? U.esc(p.epc) : 'Sem etiqueta'}</div>
                     </div>
                     ${!isNew ? UI.badgeEtapa(p.status) : ''}
                 </div>
-                ${!isNew && editavel ? `<p class="hint mt-8" id="pfSwapHint">Para trocar a etiqueta, aperte o gatilho do R12 numa etiqueta nova com este formulário aberto.</p>` : ''}
+                ${editavel ? `<p class="hint mt-8" id="pfSwapHint">${p.epc ? 'Para trocar a etiqueta, aperte o gatilho do R12 numa etiqueta nova com este formulário aberto.' : 'Aperte o gatilho do R12 numa etiqueta para ligá-la a esta peça, ou digite o código abaixo. Também dá para salvar sem etiqueta.'}</p>
+                ${!p.epc ? `<input class="input input-mono mt-8" id="pfEpcIn" placeholder="Código da etiqueta (opcional)" autocapitalize="characters" autocomplete="off">` : ''}` : ''}
             </div>
             ${!editavel ? `<div class="alert-box alert-info mb-12">${Icon('lock')}<p>Somente administradores podem alterar peças.</p></div>` : ''}
             <div class="field"><label>Nome da peça <span class="req">*</span></label>
@@ -65,18 +66,14 @@ window.PecaForm = (function () {
                 <select class="select" name="clienteId" ${dis}><option value="">Selecione…</option>${opt(ativos.map(c => ({ v: c.id, l: c.nome })), p.clienteId)}</select></div>
             <div class="form-grid">
                 <div class="field"><label>Tipo <span class="req">*</span></label>
-                    <select class="select" name="tipo" ${dis}>${opt(DOMAIN.TIPOS.map(t => ({ v: t, l: t })), p.tipo)}</select></div>
-                <div class="field"><label>Tamanho</label><input class="input" name="tamanho" value="${U.esc(p.tamanho)}" placeholder="Ex.: Casal" ${dis}></div>
-                <div class="field span-2"><label>Descrição</label><input class="input" name="descricao" value="${U.esc(p.descricao)}" placeholder="Detalhes que ajudam a identificar" ${dis}></div>
-                <div class="field"><label>Cor</label><input class="input" name="cor" value="${U.esc(p.cor)}" ${dis}></div>
-                <div class="field"><label>Conservação</label>
-                    <select class="select" name="conservacao" ${dis}>${opt(DOMAIN.CONSERVACAO.map(t => ({ v: t, l: t })), p.conservacao)}</select></div>
+                    <select class="select" name="tipo" ${dis}>${opt(Array.from(new Set(DOMAIN.TIPOS.concat(p.tipo ? [p.tipo] : []))).map(t => ({ v: t, l: t })), p.tipo)}</select></div>
+                <div class="field"><label>Peso médio (kg)</label><input class="input" name="pesoMedio" type="number" step="0.001" min="0" inputmode="decimal" value="${p.pesoMedio == null ? '' : U.esc(p.pesoMedio)}" ${dis}></div>
+                <div class="field span-2"><label>Descrição</label><input class="input" name="descricao" value="${U.esc(p.descricao)}" placeholder="Ex.: Lençol solteiro, branco, 200 fios" ${dis}></div>
             </div>
-            <div class="field"><label>Observações</label><textarea class="textarea" name="observacoes" placeholder="Opcional" ${dis}>${U.esc(p.observacoes)}</textarea></div>
             ${!isNew ? `
             <div class="info-grid mb-12">
                 <div class="ig"><small>Cadastrada em</small><span>${U.fmtDate(p.criadoEm)}</span></div>
-                <div class="ig"><small>Por</small><span>${U.esc(p.cadastradoPor || '—')}</span></div>
+                <div class="ig"><small>Última coleta</small><span>${p.ultimaLeitura ? U.fmtDateTime(p.ultimaLeitura) : '—'}</span></div>
             </div>` : ''}
             ${leituras.length ? `
             <div class="field"><label>Últimas coletas</label>
@@ -103,22 +100,24 @@ window.PecaForm = (function () {
         });
         if (isNew) setTimeout(() => { const n = form.querySelector('[name="nome"]'); if (n && !n.value) n.focus(); }, 450);
 
-        // troca de etiqueta: leitura do R12 com o formulário aberto (só edição)
-        if (!isNew && editavel) {
+        // etiqueta lida pelo R12 com o formulário aberto: liga (sem etiqueta) ou troca (com etiqueta)
+        if (editavel && (!isNew || !p.epc)) {
             const off = Reader.on('raw', r => {
                 const epc = Reader.extractEpc(r.raw);
                 if (!U.isValidEpc(epc) || epc === p.epc) return;
                 novaEtiqueta = epc; dirty = true;
-                form.querySelector('#pfEpc').innerHTML = `<s class="muted">${U.esc(p.epc)}</s><br><b style="color:var(--primary-600)">${U.esc(epc)}</b>`;
-                form.querySelector('#pfSwapHint').textContent = 'Nova etiqueta lida. Salve para confirmar a troca.';
-                UI.toast('Nova etiqueta lida: …' + epc.slice(-8), 'info');
+                form.querySelector('#pfEpc').classList.remove('none');
+                form.querySelector('#pfEpc').innerHTML = (p.epc ? `<s class="muted">${U.esc(p.epc)}</s><br>` : '') + `<b style="color:var(--primary-600)">${U.esc(epc)}</b>`;
+                const inp = form.querySelector('#pfEpcIn'); if (inp) inp.value = epc;
+                form.querySelector('#pfSwapHint').textContent = 'Etiqueta lida. Salve para confirmar.';
+                UI.toast('Etiqueta lida: …' + epc.slice(-8), 'info');
             });
             sh.closed.then(off);
         }
 
         const del = footer && footer.querySelector('#pfDel');
         if (del) del.onclick = async () => {
-            const ok = await UI.confirm({ tone: 'danger', icon: 'trash', title: 'Excluir cadastro de ' + p.nome + '?', message: 'O cadastro sai da API. As coletas antigas desta etiqueta voltam a aparecer como não cadastradas.', confirm: 'Excluir' });
+            const ok = await UI.confirm({ tone: 'danger', icon: 'trash', title: 'Excluir ' + p.nome + '?', message: 'A peça sai do cadastro da API. Se ela já tiver leituras, a API pode recusar a exclusão.', confirm: 'Excluir' });
             if (!ok) return;
             await UI.busy(del, async () => {
                 try {
@@ -144,7 +143,12 @@ window.PecaForm = (function () {
                 return;
             }
             errBox.innerHTML = '';
-            const data = Object.assign({}, fd, { epc: novaEtiqueta || p.epc });
+            const digitada = form.querySelector('#pfEpcIn') ? U.cleanEpc(form.querySelector('#pfEpcIn').value) : '';
+            if (digitada && !U.isValidEpc(digitada)) {
+                errBox.innerHTML = `<div class="field-error">${Icon('alert-circle')}<span>O código da etiqueta não é válido (hexadecimal, 16 a 64 caracteres).</span></div>`;
+                return;
+            }
+            const data = Object.assign({}, fd, { epc: novaEtiqueta || digitada || p.epc || null });
             if (!isNew) data.id = p.id;
             await UI.busy(ev.currentTarget, async () => {
                 try {
@@ -244,7 +248,7 @@ Screens.register('pecas', {
                     <div class="li-main">
                         <div class="li-title">${U.esc(p.nome)} · ${U.esc(p.tipo)}</div>
                         <div class="li-sub">${U.esc((cliMap.get(p.clienteId) || {}).nome || 'Cliente não encontrado')}${p.descricao ? ' · ' + U.esc(p.descricao) : ''}</div>
-                        <div class="li-epc">${U.esc(p.epc)}</div>
+                        ${p.epc ? `<div class="li-epc">${U.esc(p.epc)}</div>` : `<div class="li-epc none">${Icon('alert-triangle')}Sem etiqueta</div>`}
                     </div>
                     <div class="li-end">${UI.badgeEtapa(p.status)}</div>
                 </button>`).join('')}</div>

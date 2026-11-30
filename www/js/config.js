@@ -16,12 +16,10 @@ window.CONFIG = {
         CACHE_CLIENTES_MIN: 5
     },
 
-    // Login (provisório): colaborador ativo da API, usuário e senha = celular cadastrado.
-    // A API não tem perfil de acesso; é administrador quem se encaixar nestas regras.
+    // Login: POST /login com e-mail, CPF ou celular + senha (contas novas usam a senha padrão).
+    // É administrador quem tiver algum perfil (data.usuario.perfis) que combine com esta regra.
     AUTH: {
-        ADMIN_CARGOS: /supervis|administra|encarregad|gerente|diretor|coordena/i,
-        ADMIN_SETORES: /administra/i,
-        ADMIN_TELEFONES: []          // celulares extras com acesso de admin, ex.: ['67999990000']
+        ADMIN_PERFIS: /admin/i
     },
 
     // Leitor RFID

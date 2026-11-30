@@ -18,7 +18,7 @@ Screens.register('mais', {
             <div class="page-head"><div><h1>Mais</h1></div></div>
             <button class="card profile-card" style="width:100%;text-align:left" data-to="perfil">
                 <span class="avatar">${U.esc(U.initials(u.nome))}</span>
-                <div style="flex:1;min-width:0"><strong>${U.esc(u.nome)}</strong><small>${U.esc(u.cargo || u.setor || '')}</small></div>
+                <div style="flex:1;min-width:0"><strong>${U.esc(u.nome)}</strong><small>${U.esc([u.cargo, u.setor].filter(Boolean).join(' · '))}</small></div>
                 <span class="badge ${u.admin ? 'badge-info' : 'badge-muted'}">${U.esc(u.perfil)}</span>
             </button>
             ${pend ? `
@@ -49,9 +49,17 @@ Screens.register('mais', {
 Screens.register('perfil', {
     tab: 'mais',
     title: 'Meu perfil',
-    render(el) {
+    async render(el, params, ctx) {
         const u = Api.auth.user();
-        const tel = u.telefone.length === 11 ? '(' + u.telefone.slice(0, 2) + ') ' + u.telefone.slice(2, 7) + '-' + u.telefone.slice(7) : u.telefone;
+        const maskCpf = v => { const d = String(v || '').replace(/\D/g, '').slice(0, 11); return d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d{1,2})$/, '.$1-$2'); };
+        const maskCel = v => {
+            const d = String(v || '').replace(/\D/g, '').slice(0, 11);
+            if (d.length <= 2) return d ? '(' + d : '';
+            if (d.length <= 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2);
+            if (d.length <= 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+            return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+        };
+
         el.innerHTML = `
             ${Router.backLink()}
             <div class="page-head"><div><h1>Meu perfil</h1></div></div>
@@ -64,15 +72,63 @@ Screens.register('perfil', {
                     </div>
                 </div>
                 <div class="info-grid mt-12">
-                    <div class="ig"><small>Celular</small><span>${U.esc(tel)}</span></div>
                     <div class="ig"><small>Matrícula</small><span>${U.esc(u.matricula || '—')}</span></div>
-                    <div class="ig"><small>Cargo</small><span>${U.esc(u.cargo || '—')}</span></div>
                     <div class="ig"><small>Setor</small><span>${U.esc(u.setor || '—')}</span></div>
+                    <div class="ig span-2"><small>Função</small><span>${U.esc(u.cargo || '—')}</span></div>
+                    ${u.email ? `<div class="ig span-2"><small>E-mail</small><span>${U.esc(u.email)}</span></div>` : ''}
                 </div>
-                <div class="api-source mt-16">${Icon('shield-check')}<span>Dados do cadastro de colaboradores · altere com o RH</span></div>
-                <p class="hint mt-16">${u.admin
-                ? 'Como administrador, você pode cadastrar peças, editar e cadastrar as peças que aparecem como não cadastradas.'
-                : 'Você pode fazer leituras e coletas. Peças novas são cadastradas por um administrador.'}</p>
-            </div>`;
+            </div>
+
+            <div class="section-title"><h2>Dados de acesso</h2></div>
+            <div class="card card-pad" id="pfDados">${UI.skeleton(2)}</div>
+`;
+
+        // ---------------------------------------------------------------- CPF e celular
+        const box = el.querySelector('#pfDados');
+        let dados;
+        try { dados = await Api.auth.meusDados(); }
+        catch (e) {
+            box.innerHTML = `<div class="alert-box alert-warning">${Icon('alert-triangle')}<p>${U.esc(UI.errorMessage(e))}</p></div>`;
+            return;
+        }
+        if (!ctx.alive) return;
+        box.innerHTML = `
+            <p class="hint mb-12">Você entra no app com o CPF ou o celular abaixo. Ao alterar, passa a usar o novo dado no próximo login.</p>
+            <div class="field"><label>CPF</label><input class="input" id="pfCpf" inputmode="numeric" placeholder="000.000.000-00" value="${U.esc(maskCpf(dados.cpf))}"><div class="field-hint" id="pfCpfMsg"></div></div>
+            <div class="field"><label>Celular com DDD</label><input class="input" id="pfCel" inputmode="tel" placeholder="(67) 99999-9999" value="${U.esc(maskCel(dados.celular))}"><div class="field-hint" id="pfCelMsg"></div></div>
+            <div id="pfDadosErr"></div>
+            <button class="btn btn-primary btn-block" id="pfDadosSalvar">${Icon('check')}<span>Salvar CPF e celular</span></button>`;
+        const cpfIn = box.querySelector('#pfCpf'), celIn = box.querySelector('#pfCel');
+        const validar = () => {
+            const cpf = cpfIn.value.replace(/\D/g, ''), cel = Api.normPhone(celIn.value);
+            const cpfOk = !cpf || Api.cpfValido(cpf), celOk = !cel || cel.length >= 10;
+            box.querySelector('#pfCpfMsg').innerHTML = !cpf ? 'Sem CPF você só entra pelo celular.' : cpfOk ? '<span style="color:var(--success)">CPF válido.</span>' : '<span style="color:var(--danger)">CPF inválido: confira os números.</span>';
+            box.querySelector('#pfCelMsg').innerHTML = !cel ? 'Sem celular você só entra pelo CPF.' : celOk ? '<span style="color:var(--success)">Celular válido.</span>' : '<span style="color:var(--danger)">Informe DDD e número.</span>';
+            cpfIn.classList.toggle('invalid', !cpfOk); celIn.classList.toggle('invalid', !celOk);
+            return cpfOk && celOk;
+        };
+        cpfIn.oninput = () => { cpfIn.value = maskCpf(cpfIn.value); validar(); };
+        celIn.oninput = () => { celIn.value = maskCel(celIn.value); validar(); };
+        validar();
+        box.querySelector('#pfDadosSalvar').onclick = async ev => {
+            const errBox = box.querySelector('#pfDadosErr');
+            errBox.innerHTML = '';
+            if (!validar()) return;
+            const btn = ev.currentTarget;
+            const ok = await UI.confirm({
+                tone: 'info', icon: 'user', title: 'Alterar seus dados de acesso?',
+                message: 'No próximo login, use o CPF ou o celular novo. A senha continua a mesma.', confirm: 'Salvar'
+            });
+            if (!ok) return;
+            await UI.busy(btn, async () => {
+                try {
+                    const r = await Api.auth.salvarMeusDados({ cpf: cpfIn.value, celular: celIn.value });
+                    if (!r.mudou) return UI.toast('Nada foi alterado.', 'info');
+                    UI.toast('Dados de acesso atualizados.', 'success');
+                } catch (e) {
+                    errBox.innerHTML = `<div class="field-error mb-12">${Icon('alert-circle')}<span>${U.esc(UI.errorMessage(e))}</span></div>`;
+                }
+            });
+        };
     }
 });

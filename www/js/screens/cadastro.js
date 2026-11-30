@@ -43,7 +43,8 @@ Screens.register('cadastro', {
 
             <div class="section-title"><h2>Nesta tela</h2><span class="muted" id="cdTot"></span></div>
             <div id="cdList"></div>
-            <button class="btn btn-ghost btn-block mt-16" id="cdNao">${Icon('alert-triangle')}<span>Ver peças não cadastradas</span></button>`;
+            <button class="btn btn-ghost btn-block mt-16" id="cdManual">${Icon('edit')}<span>Cadastrar sem ler etiqueta (manual)</span></button>
+            <button class="btn btn-ghost btn-block mt-8" id="cdNao">${Icon('alert-triangle')}<span>Ver peças não cadastradas</span></button>`;
 
         const $ = s => el.querySelector(s);
         $('#cdCli').value = st.clienteId; $('#cdTipo').value = st.tipo; $('#cdNome').value = st.nome; $('#cdRapido').checked = st.rapido;
@@ -53,6 +54,14 @@ Screens.register('cadastro', {
         $('#cdNome').oninput = e => { st.nome = e.target.value; savePad(); };
         $('#cdRapido').onchange = e => { st.rapido = e.target.checked; savePad(); renderScan(); };
         $('#cdNao').onclick = () => Router.go('pecas', { aba: 'nao' }, { push: true });
+        $('#cdManual').onclick = async () => {
+            if (ocupado) return;
+            ocupado = true;
+            try {
+                const r = await PecaForm.open({ clienteId: st.clienteId, tipo: st.tipo, nome: st.nome });
+                if (r && r !== 'deleted') { feitos.unshift({ epc: r.epc || '—', ts: Date.now(), status: 'novo', peca: r }); renderList(); }
+            } finally { ocupado = false; cap.refocus(); }
+        };
 
         const cap = Capture.init(el, 'cdCap', ctx);
 

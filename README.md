@@ -15,30 +15,32 @@ Abra `http://localhost:8174` com o DevTools em modo celular. `Esc` funciona como
 
 ## Login e perfis
 
-- Entra quem é **colaborador ativo** em `/colaboradores`. Por enquanto **usuário e senha = celular** cadastrado (com DDD).
-- A API não tem perfil de acesso. É **administrador** quem se encaixa em `CONFIG.AUTH`
-  (cargo com supervisão/administração/encarregado/gerente/diretor/coordenação, setor Administração,
-  ou celular listado em `ADMIN_TELEFONES`). Os demais são **operadores**.
-- Ao abrir o app, o colaborador é conferido de novo; se foi desligado, o acesso cai.
+- Login na API (`POST /login`) com **CPF, celular ou e-mail** + senha. Contas novas que não são Admin usam a
+  senha padrão da empresa; Admin usa senha própria. O token é renovado sozinho (`POST /refresh`) e vai no
+  cabeçalho `x-usuario-token` (obrigatório para gravar leituras).
+- É **administrador** quem tiver um perfil (`data.usuario.perfis`) que combine com `CONFIG.AUTH.ADMIN_PERFIS`
+  (padrão `/admin/i`). Os demais são **operadores** (hoje vêm com `perfis: []`).
+- **Meu perfil**: o próprio usuário altera **CPF e celular** (gravados em `/colaboradores/{id}`, usados no login).
+  O app confere CPF pelos dígitos e recusa CPF/celular que já sejam de outra pessoa.
+- **Senha**: não é alterada pelo app. O Admin cria e redefine senhas no painel (tela Usuários).
 
 | | Admin | Operador |
 |---|---|---|
 | Leituras / coletas | ✔ | ✔ |
-| Cadastrar, editar e excluir peças | ✔ | — |
+| Cadastrar (com etiqueta ou manual), editar, transferir e excluir peças | ✔ | — |
 | Cadastrar peças “não cadastradas” (vermelho) | ✔ | — (só vê) |
+| Alterar o próprio CPF e celular | ✔ | ✔ |
 
 ## Como cada coisa fica na API
 
 | No app | Na API |
 |---|---|
 | Cliente | `/clientes` (somente leitura) |
-| Peça | `/leituras_pecas` com `etapa: "cadastro"`, `lote: "CADASTRO"`: `codigo` = etiqueta, `cliente_id`, `tipo_peca` e os dados da peça em `dados_extras.peca` |
-| Coleta | `/leituras_pecas` com a etapa da operação (`entrada`, `lavagem`, `dobra`, `expedicao`, `entrega`, `inventario`) |
+| Peça | `/pecas`: nome, `cliente_id` (obrigatório), tipo, descrição, peso médio |
+| Etiqueta da peça | `/pecas` não tem campo de etiqueta: o vínculo é uma leitura em `/leituras_pecas` com `codigo` + `peca_id` e `etapa: "cadastro"`. Vale o vínculo mais recente de cada código |
+| Coleta | `/leituras_pecas` com a etapa da operação (`entrada`, `lavagem`, `dobra`, `expedicao`, `entrega`, `inventario`), `id` único (UUID) e `peca_id` quando a etiqueta é conhecida (a API herda cliente e tipo). O operador vem do token |
 | Sessão | coletas com o mesmo `lote` (`SES-AAAAMMDD-HHMMSS-XXXX`); dados da sessão em `dados_extras.sessao` |
-| Peça não cadastrada | coleta cujo `codigo` não tem cadastro — aparece em vermelho até um admin cadastrar |
-
-O `/pecas` da API é um catálogo de preços (nome, peso médio, valor) e recusa etiqueta e cliente, por isso as
-peças físicas ficam nas leituras. Se a empresa criar esses campos, só `js/api.js` precisa mudar.
+| Peça não cadastrada | coleta cujo `codigo` não tem vínculo — aparece em vermelho até um admin cadastrar a peça com essa etiqueta |
 
 Sem internet, as coletas de uma sessão concluída ficam numa fila no aparelho e são enviadas quando a conexão
 volta (ou em **Mais → Enviar agora**). A chave da API fica dentro do app: use uma chave exclusiva, revogável.
@@ -52,8 +54,8 @@ www/
   js/config.js        API, regras de admin, opções do leitor
   js/domain.js        etapas, operações, modos e regras de resumo de sessão
   js/store.js         preferências, sessão em andamento e fila offline
-  js/wchub.js         HTTP da API (GET/POST/PATCH/DELETE, cache, paginação)
-  js/api.js           regras do app sobre a API (usuários, peças, sessões)
+  js/wchub.js         HTTP da API (tokens + renovação, GET/POST/PATCH/DELETE, cache, paginação)
+  js/api.js           regras do app sobre a API (login, peças, vínculos, sessões, meus dados)
   js/rfid.js          Reader + drivers (R12 modo teclado, simulado, BLE, SDK) + Capture
   js/ui.js            toasts, modais, bottom sheets, loading
   js/router.js        pilha de navegação com transições push/pop/fade
@@ -80,7 +82,8 @@ EPC válido: hexadecimal de 16 a 64 caracteres em múltiplos de 4 (as etiquetas 
 - A etapa da peça muda ao **concluir** uma sessão (Recebimento → Recebida, Lavagem → Em lavagem, …). Inventário não altera a etapa.
 - Conferência por cliente: peças de outro cliente são divergência e não são movimentadas.
 - Conferência por lote: compara com a lista esperada (faltantes e extras).
-- Etiqueta sem cadastro: a coleta é registrada mesmo assim e fica em vermelho; o admin cadastra depois e as coletas antigas passam a ser reconhecidas.
+- Etiqueta sem cadastro: a coleta é registrada mesmo assim e fica em vermelho; o admin cadastra a peça com essa etiqueta e as coletas antigas passam a ser reconhecidas.
+- Reenvio da mesma coleta (mesmo `id`) é recusado pela API com 409 e o app trata como já enviado.
 - Uma etiqueta não pode estar em duas peças.
 
 ## Plugins opcionais

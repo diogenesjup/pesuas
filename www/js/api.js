@@ -1,20 +1,21 @@
 /**
- * Regras de dados do app sobre a API da Water Clean (WC Hub).
+ * Regras de dados do app sobre a API da Water Clean (WC Hub · v1.2).
  *
  * Como cada conceito do app vive na API:
- *   Usuários   -> /colaboradores ativos. Login e senha = celular cadastrado (provisório).
- *                 Admin = regra de cargo/setor em CONFIG.AUTH (a API não tem perfil).
+ *   Login      -> POST /login { identificador (e-mail, CPF ou celular), senha } + POST /refresh.
+ *                 Admin = algum perfil do usuário combina com CONFIG.AUTH.ADMIN_PERFIS.
  *   Clientes   -> /clientes (somente leitura).
- *   Peças      -> /leituras_pecas com etapa "cadastro": código da etiqueta, cliente, tipo
- *                 e os dados da peça em dados_extras.peca. (O /pecas da API é um catálogo de
- *                 preços e não aceita etiqueta nem cliente.)
- *   Coletas    -> /leituras_pecas com a etapa da operação (entrada, lavagem, dobra…).
- *   Sessões    -> as coletas de uma sessão compartilham o mesmo "lote"; os dados da
- *                 sessão vão em dados_extras.sessao.
- *   Não cadastradas -> coletas cujo código não tem cadastro (aparecem em vermelho).
+ *   Peças      -> /pecas (nome, cliente_id, tipo, descrição, peso médio…). Só Admin cadastra/edita.
+ *   Etiqueta   -> /pecas não tem campo de etiqueta: a etiqueta é ligada à peça por uma leitura
+ *                 em /leituras_pecas com codigo + peca_id e etapa "cadastro" (vínculo).
+ *                 Vale o vínculo mais recente de cada código.
+ *   Coletas    -> /leituras_pecas com a etapa da operação (entrada, lavagem, dobra…), peca_id
+ *                 quando a etiqueta é conhecida e o operador vindo do token.
+ *   Sessões    -> coletas com o mesmo "lote"; dados da sessão em dados_extras.sessao.
+ *   Não cadastradas -> coletas cujo código não tem vínculo com peça (aparecem em vermelho).
+ *   Meus dados -> CPF e celular ficam em /colaboradores/{id} (são usados no login).
  *
- * As telas usam só `Api.*` e recebem os objetos no formato de sempre
- * (peça, sessão, cliente), então nada nelas depende do formato da API.
+ * As telas usam só `Api.*` e recebem os objetos no formato de sempre (peça, sessão, cliente).
  */
 window.Api = (function () {
 
@@ -30,10 +31,14 @@ window.Api = (function () {
         on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
         emit(ev, data) { (listeners[ev] || []).forEach(fn => fn(data)); }
     };
+    WCHub.events.on('sessao_expirada', () => events.emit('unauthorized'));
+
+    const uuid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+        : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 
     // ================================================================== usuários
 
-    /** Celular só com dígitos, com DDD e o 9 na frente (11 dígitos), sem o 55. */
+    /** Celular só com dígitos, com DDD e o 9 (11 dígitos), sem o 55. */
     function normPhone(s) {
         let d = String(s || '').replace(/\D/g, '');
         if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
@@ -41,26 +46,34 @@ window.Api = (function () {
         return d;
     }
 
+    function cpfValido(s) {
+        const c = String(s || '').replace(/\D/g, '');
+        if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return false;
+        const dv = n => { let t = 0; for (let i = 0; i < n; i++) t += +c[i] * (n + 1 - i); const r = (t * 10) % 11; return r === 10 ? 0 : r; };
+        return dv(9) === +c[9] && dv(10) === +c[10];
+    }
+
     const titleCase = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim()
         .replace(/(^|\s)(\S)/g, (m, sp, ch) => sp + ch.toUpperCase())
         .replace(/\s(De|Da|Do|Dos|Das|E)\s/g, m => m.toLowerCase());
 
-    function isAdmin(c) {
-        const A = CONFIG.AUTH;
-        if (A.ADMIN_TELEFONES.map(normPhone).includes(normPhone(c.telefone))) return true;
-        return A.ADMIN_CARGOS.test(c.cargo || '') || A.ADMIN_SETORES.test(c.setor || '');
-    }
-
-    function toUser(c) {
-        const admin = isAdmin(c);
+    function toUser(u) {
+        u = u || {};
+        const col = u.colaborador || {};
+        let perfis = u.perfis || [];
+        if (!Array.isArray(perfis)) perfis = [perfis];
+        perfis = perfis.map(p => typeof p === 'object' && p ? (p.nome || p.name || p.perfil || JSON.stringify(p)) : String(p));
+        const admin = perfis.some(p => CONFIG.AUTH.ADMIN_PERFIS.test(p));
+        const nome = titleCase(u.nome || col.nome || u.email || 'Operador');
         return {
-            id: c.id, nome: titleCase(c.nome), telefone: normPhone(c.telefone),
-            cargo: titleCase(c.cargo), setor: c.setor || '', matricula: c.matricula || null,
-            admin, perfil: admin ? 'Administrador' : 'Operador'
+            id: u.id, nome, email: /@colaborador\.wchub/.test(u.email || '') ? '' : (u.email || ''),
+            perfis, admin, perfil: admin ? 'Administrador' : 'Operador',
+            colaboradorId: col.id || null, matricula: col.matricula || null,
+            setor: col.setor || '', cargo: titleCase(col.funcao || '')
         };
     }
 
-    const currentUser = () => { const a = Store.read('auth', null); return a ? a.user : null; };
+    const currentUser = () => { const s = WCHub.sessao(); return s && s.usuario ? toUser(s.usuario) : null; };
 
     function requireAdmin() {
         const u = currentUser();
@@ -68,53 +81,76 @@ window.Api = (function () {
         return u;
     }
 
-    // ================================================================== peças (a partir das leituras)
+    // ================================================================== peças + etiquetas
 
     let lastIdx = { byEpc: new Map(), byId: new Map(), clientes: new Map() };
     let lastLeituras = [];
+    let lastPecas = [];
 
     const ts = l => Date.parse(l.lido_em || l.created_at) || 0;
     const ex = l => (l.dados_extras && typeof l.dados_extras === 'object') ? l.dados_extras : {};
+    const isVinculo = l => l.etapa === 'cadastro';
 
-    function pecaFromCadastro(l) {
-        const x = ex(l), p = x.peca || {};
-        const nome = p.nome || l.tipo_peca || 'Peça';
+    function pecaFromApi(p) {
         return {
-            id: l.id, epc: l.codigo, tid: x.tid || null,
-            codigo: nome, nome,
-            tipo: l.tipo_peca || 'Outro', clienteId: l.cliente_id || null,
-            descricao: p.descricao || '', tamanho: p.tamanho || '', cor: p.cor || '', modelo: p.modelo || '',
-            conservacao: p.conservacao || 'Boa', observacoes: l.observacoes || '',
-            status: 'cadastrada', ultimaLeitura: null,
-            criadoEm: ts(l), cadastradoPor: x.cadastradoPor ? x.cadastradoPor.nome : null
+            id: p.id, nome: p.nome || 'Peça', codigo: p.nome || 'Peça',
+            clienteId: p.cliente_id || null, tipo: p.tipo || 'Outro', descricao: p.descricao || '',
+            pesoMedio: p.peso_medio, valorPeca: p.valor_peca, statusApi: p.status || null,
+            epc: null, status: 'cadastrada', ultimaLeitura: null,
+            criadoEm: Date.parse(p.created_at) || null, atualizadoEm: Date.parse(p.updated_at) || null
         };
     }
 
-    function buildPecas(leituras) {
-        const byEpc = new Map();
-        leituras.filter(l => l.etapa === 'cadastro').sort((a, b) => ts(a) - ts(b))
-            .forEach(l => byEpc.set(l.codigo, pecaFromCadastro(l)));
-        leituras.filter(l => l.etapa !== 'cadastro').sort((a, b) => ts(a) - ts(b)).forEach(l => {
-            const p = byEpc.get(l.codigo);
+    /** Monta as peças com a etiqueta atual e a etapa da última coleta. */
+    function montar(pecasApi, leituras) {
+        const byId = new Map();
+        pecasApi.forEach(p => byId.set(p.id, pecaFromApi(p)));
+        const ord = leituras.slice().sort((a, b) => ts(a) - ts(b));
+
+        // código -> peça (vale o vínculo mais recente; coletas com peca_id também contam)
+        const pecaDoCodigo = new Map();
+        ord.forEach(l => { if (l.peca_id && byId.has(l.peca_id)) pecaDoCodigo.set(l.codigo, { id: l.peca_id, t: ts(l) }); });
+        // etiqueta atual de cada peça = código mais recente que aponta para ela
+        pecaDoCodigo.forEach((v, codigo) => {
+            const p = byId.get(v.id);
+            if (!p._epcT || v.t >= p._epcT) { p.epc = codigo; p._epcT = v.t; }
+        });
+
+        // etapa da peça = última coleta reconhecida
+        ord.filter(l => !isVinculo(l)).forEach(l => {
+            const ref = l.peca_id || (pecaDoCodigo.get(l.codigo) || {}).id;
+            const p = ref && byId.get(ref);
             if (!p) return;
             const st = DOMAIN.ETAPA_API[l.etapa];
             if (st) p.status = st;
             p.ultimaLeitura = ts(l);
         });
-        const byId = new Map();
-        byEpc.forEach(p => byId.set(p.id, p));
+
+        const byEpc = new Map();
+        pecaDoCodigo.forEach((v, codigo) => byEpc.set(codigo, byId.get(v.id)));
+        byId.forEach(p => { delete p._epcT; });
         return { byEpc, byId };
     }
 
-    async function loadPecas(force) {
-        const leituras = await WCHub.leituras(force);
-        lastLeituras = leituras;
-        const { byEpc, byId } = buildPecas(leituras);
+    async function carregar(force) {
+        const [pecasApi, leituras] = await Promise.all([WCHub.pecas(force), WCHub.leituras(force)]);
+        lastPecas = pecasApi; lastLeituras = leituras;
+        const { byEpc, byId } = montar(pecasApi, leituras);
         lastIdx = Object.assign({}, lastIdx, { byEpc, byId });
-        return Array.from(byEpc.values());
+        return Array.from(byId.values());
     }
+    const invalidar = () => { WCHub.invalidate('pecas'); WCHub.invalidate('leituras'); };
 
     const leitorNome = () => 'App RFID-WC · R12';
+
+    /** Grava o vínculo etiqueta -> peça (uma leitura com etapa "cadastro"). */
+    async function vincularEtiqueta(epc, pecaId, u) {
+        await WCHub.post('leituras_pecas', {
+            id: uuid(), codigo: epc, peca_id: pecaId, etapa: 'cadastro', lote: 'CADASTRO',
+            lido_em: new Date().toISOString(), quantidade: 1, leitor: leitorNome(),
+            dados_extras: { app: APP, tipo: 'vinculo', por: u ? u.nome : null }
+        });
+    }
 
     // ================================================================== sessões
 
@@ -128,7 +164,7 @@ window.Api = (function () {
 
     function sessionsFromLeituras(leituras) {
         const groups = new Map();
-        leituras.filter(l => l.etapa !== 'cadastro').forEach(l => {
+        leituras.filter(l => !isVinculo(l)).forEach(l => {
             const key = l.lote || ('DIA-' + (l.data || isoDate(ts(l))) + '-' + (l.etapa || 'leitura'));
             if (!groups.has(key)) groups.set(key, []);
             groups.get(key).push(l);
@@ -148,13 +184,13 @@ window.Api = (function () {
                 id: lote, numero: meta.numero || numeroDe(lote), lote,
                 operacao: op, modo: meta.modo || 'mista',
                 clienteId: meta.clienteId || null, esperadas: meta.esperadas || null, local: meta.local || null,
-                operadorId: meta.operador ? meta.operador.id : null,
-                operadorNome: meta.operador ? meta.operador.nome : (recs[0].leitor || 'Outro sistema'),
+                operadorId: recs[0].usuario_id || null,
+                operadorNome: titleCase(recs[0].usuario_nome || (meta.operador && meta.operador.nome) || recs[0].leitor || 'Outro sistema'),
                 inicio: meta.inicio || ts(recs[0]), fim: meta.fim || ts(recs[recs.length - 1]),
                 status: 'concluida', observacoes: meta.observacoes || '',
                 eventos,
-                movimentos: recs.filter(r => ex(r).para && ex(r).de !== ex(r).para && ex(r).cadastrada)
-                    .map(r => ({ pecaId: (lastIdx.byEpc.get(r.codigo) || {}).id || ex(r).pecaRef, de: ex(r).de, para: ex(r).para })),
+                movimentos: recs.filter(r => ex(r).para && ex(r).de !== ex(r).para && (r.peca_id || ex(r).cadastrada))
+                    .map(r => ({ pecaId: r.peca_id || (lastIdx.byEpc.get(r.codigo) || {}).id, de: ex(r).de, para: ex(r).para })),
                 origem: ex(recs[0]).app === APP ? 'app' : 'api'
             });
         });
@@ -168,57 +204,84 @@ window.Api = (function () {
         if (!q.length) return { enviados: 0, restantes: 0 };
         let enviados = 0;
         const restantes = [];
-        for (const item of q) {
+        for (let i = 0; i < q.length; i++) {
+            const item = q[i];
             try {
                 await WCHub.post('leituras_pecas', item.registros);
                 enviados++;
             } catch (e) {
-                if (e.status === 409) { enviados++; continue; }   // já foi gravado antes
+                if (e.status === 409) { enviados++; continue; }   // já gravado antes (mesmos ids)
                 restantes.push(item);
-                if (e.offline) { restantes.push.apply(restantes, q.slice(q.indexOf(item) + 1)); break; }
+                if (e.offline) { restantes.push.apply(restantes, q.slice(i + 1)); break; }
             }
         }
         Store.write('fila', restantes);
-        const pend = Store.read('sessoesPendentes', []).filter(s => restantes.some(r => r.lote === s.id));
-        Store.write('sessoesPendentes', pend);
-        if (enviados) { WCHub.invalidate('leituras'); events.emit('sincronizado', { enviados }); }
+        Store.write('sessoesPendentes', Store.read('sessoesPendentes', []).filter(s => restantes.some(r => r.lote === s.id)));
+        if (enviados) { invalidar(); events.emit('sincronizado', { enviados }); }
         return { enviados, restantes: restantes.length };
     }
 
     // ================================================================== API pública
 
     const Api = {
-        ApiError, events, normPhone,
+        ApiError, events, normPhone, cpfValido,
 
         auth: {
-            async login(login, senha) {
-                const tel = normPhone(login);
-                if (tel.length < 10) throw new ApiError('Informe o celular com DDD.', 400);
-                const colabs = await WCHub.colaboradores(true);
-                const matches = colabs.filter(c => normPhone(c.telefone) === tel);
-                if (!matches.length) throw new ApiError('Celular não encontrado no cadastro de colaboradores.', 401);
-                const ativos = matches.filter(c => c.status === 'ativo');
-                if (!ativos.length) throw new ApiError('Este colaborador não está ativo. Fale com o RH.', 401);
-                if (ativos.length > 1) throw new ApiError('Mais de um colaborador usa este celular. Fale com o RH.', 409);
-                if (normPhone(senha) !== tel) throw new ApiError('Senha incorreta. Por enquanto a senha é o próprio celular.', 401);
-                const user = toUser(ativos[0]);
-                Store.write('auth', { user, at: Date.now() });
-                return user;
+            /** identificador = e-mail, CPF ou celular (com ou sem máscara). */
+            async login(identificador, senha) {
+                const id = String(identificador || '').trim();
+                if (!id) throw new ApiError('Informe seu CPF, celular ou e-mail.', 400);
+                try {
+                    const data = await WCHub.login(id, senha);
+                    return toUser(data.usuario);
+                } catch (e) {
+                    if (e.code === 'login_recusado') throw new ApiError('CPF, celular ou senha incorretos.', 401, e.code);
+                    if (e.status === 409) throw new ApiError('Este CPF ou celular aparece em mais de um cadastro. Entre pelo outro dado ou fale com o RH.', 409, e.code);
+                    if (e.status === 403) throw new ApiError(e.message || 'Seu acesso não está ativo. Fale com o RH.', 403, e.code);
+                    throw e;
+                }
             },
             logout() { Store.write('auth', null); },
             user: () => currentUser(),
             isAdmin: () => !!(currentUser() || {}).admin,
-            /** Confere se o colaborador continua ativo e atualiza o perfil. */
+            /** Renova a sessão ao abrir o app. Sem internet, mantém o login. */
             async refresh() {
-                const u = currentUser();
-                if (!u) return null;
+                if (!currentUser()) return null;
                 try {
-                    const c = (await WCHub.colaboradores(true)).find(x => x.id === u.id);
-                    if (!c || c.status !== 'ativo') { events.emit('unauthorized'); return null; }
-                    const user = toUser(c);
-                    Store.write('auth', { user, at: Date.now() });
-                    return user;
-                } catch (e) { return u; }   // sem internet: mantém o login
+                    const ok = await WCHub.renovar();
+                    if (!ok) { events.emit('unauthorized'); return null; }
+                    return currentUser();
+                } catch (e) { return currentUser(); }
+            },
+            /** Dados de acesso do próprio colaborador (CPF e celular usados no login). */
+            async meusDados() {
+                const u = currentUser();
+                if (!u || !u.colaboradorId) throw new ApiError('Sua conta não está ligada a um cadastro de colaborador.', 404);
+                const r = await WCHub.get('colaboradores/' + u.colaboradorId);
+                const c = r.data || {};
+                return { cpf: String(c.cpf || '').replace(/\D/g, ''), celular: normPhone(c.telefone), email: c.email || '' };
+            },
+            /** Altera CPF e/ou celular do próprio cadastro. Confere formato e se já são de outra pessoa. */
+            async salvarMeusDados({ cpf, celular }) {
+                const u = currentUser();
+                if (!u || !u.colaboradorId) throw new ApiError('Sua conta não está ligada a um cadastro de colaborador.', 404);
+                const atual = await Api.auth.meusDados();
+                const body = {};
+                const c = String(cpf || '').replace(/\D/g, ''), t = normPhone(celular);
+                if (c && c !== atual.cpf) {
+                    if (!cpfValido(c)) throw new ApiError('CPF inválido.', 400);
+                    body.cpf = c;
+                }
+                if (t && t !== atual.celular) {
+                    if (t.length < 10) throw new ApiError('Celular inválido: informe DDD e número.', 400);
+                    body.telefone = t.length === 11 ? `${t.slice(0, 2)} ${t.slice(2, 7)}-${t.slice(7)}` : `${t.slice(0, 2)} ${t.slice(2, 6)}-${t.slice(6)}`;
+                }
+                if (!Object.keys(body).length) return { mudou: false };
+                const outros = await WCHub.all('colaboradores', { select: 'id,nome,cpf,telefone' });
+                const dono = outros.find(x => x.id !== u.colaboradorId && ((body.cpf && String(x.cpf || '').replace(/\D/g, '') === body.cpf) || (body.telefone && normPhone(x.telefone) === t)));
+                if (dono) throw new ApiError((body.cpf && String(dono.cpf || '').replace(/\D/g, '') === body.cpf ? 'Este CPF' : 'Este celular') + ' já está no cadastro de outra pessoa. Fale com o RH.', 409);
+                await WCHub.patch('colaboradores/' + u.colaboradorId, body);
+                return { mudou: true, campos: Object.keys(body) };
             }
         },
 
@@ -226,7 +289,7 @@ window.Api = (function () {
             async list(force) {
                 const list = await WCHub.clientes(force);
                 lastIdx.clientes = new Map(list.map(c => [c.id, c]));
-                const counts = U.groupBy(Array.from(lastIdx.byEpc.values()), p => p.clienteId);
+                const counts = U.groupBy(Array.from(lastIdx.byId.values()), p => p.clienteId);
                 return clone(list.map(c => Object.assign({}, c, { totalPecas: (counts[c.id] || []).length })));
             },
             async get(id) {
@@ -237,70 +300,76 @@ window.Api = (function () {
         },
 
         pecas: {
-            async list(force) { return clone(await loadPecas(force)); },
+            async list(force) { return clone(await carregar(force)); },
             async get(id) {
-                await loadPecas();
+                await carregar();
                 const p = lastIdx.byId.get(id);
                 if (!p) throw new ApiError('Peça não encontrada.', 404);
                 return clone(p);
             },
             async byEpc(epc, force) {
-                await loadPecas(force);
+                await carregar(force);
                 return clone(lastIdx.byEpc.get(U.cleanEpc(epc)) || null);
             },
-            /** Cadastra (sem id) ou edita (com id) uma peça. Só admin. */
+            /**
+             * Cadastra (sem id) ou edita (com id) uma peça. Só Admin.
+             * d: { id?, nome, clienteId, tipo, descricao, pesoMedio, epc? }
+             * A etiqueta é opcional no cadastro manual; quando informada, grava o vínculo.
+             */
             async save(d) {
                 const u = requireAdmin();
-                const peca = { nome: (d.nome || '').trim(), descricao: d.descricao || '', tamanho: d.tamanho || '', cor: d.cor || '', modelo: d.modelo || '', conservacao: d.conservacao || 'Boa' };
-                if (d.id) {
-                    await loadPecas(true);
-                    const atual = lastLeituras.find(l => l.id === d.id);
-                    if (!atual) throw new ApiError('Peça não encontrada.', 404);
-                    const body = {
-                        cliente_id: d.clienteId, tipo_peca: d.tipo, observacoes: d.observacoes || null,
-                        dados_extras: Object.assign({}, ex(atual), { peca, editadoPor: { id: u.id, nome: u.nome }, editadoEm: new Date().toISOString() })
-                    };
-                    if (d.epc && U.cleanEpc(d.epc) !== atual.codigo) {
-                        const outra = lastIdx.byEpc.get(U.cleanEpc(d.epc));
-                        if (outra && outra.id !== d.id) throw new ApiError('Esta etiqueta já está cadastrada na peça ' + outra.nome + '.', 409);
-                        body.codigo = U.cleanEpc(d.epc);
-                    }
-                    await WCHub.patch('leituras_pecas/' + d.id, body);
-                } else {
-                    const epc = U.cleanEpc(d.epc);
-                    if (!U.isValidEpc(epc)) throw new ApiError('Leia a etiqueta da peça antes de cadastrar.', 400);
-                    await loadPecas(true);
-                    const ja = lastIdx.byEpc.get(epc);
-                    if (ja) throw new ApiError('Esta etiqueta já está cadastrada: ' + ja.nome + '.', 409);
-                    if (!d.clienteId) throw new ApiError('Selecione o cliente dono da peça.', 400);
-                    const agora = new Date();
-                    await WCHub.post('leituras_pecas', {
-                        codigo: epc, etapa: 'cadastro', lote: 'CADASTRO', tipo_peca: d.tipo, cliente_id: d.clienteId,
-                        lido_em: agora.toISOString(), data: isoDate(agora), quantidade: 1, leitor: leitorNome(),
-                        observacoes: d.observacoes || null,
-                        dados_extras: { app: APP, tipo: 'cadastro', peca, tid: d.tid || null, cadastradoPor: { id: u.id, nome: u.nome } }
-                    });
+                await carregar(true);
+                const epc = d.epc ? U.cleanEpc(d.epc) : null;
+                if (epc) {
+                    if (!U.isValidEpc(epc)) throw new ApiError('A etiqueta lida não é um código RFID válido.', 400);
+                    const dona = lastIdx.byEpc.get(epc);
+                    if (dona && dona.id !== d.id) throw new ApiError('Esta etiqueta já está na peça ' + dona.nome + '.', 409);
                 }
-                WCHub.invalidate('leituras');
-                await loadPecas(true);
-                return clone(lastIdx.byEpc.get(U.cleanEpc(d.epc)) || lastIdx.byId.get(d.id));
+                if (!d.nome || !String(d.nome).trim()) throw new ApiError('Informe o nome da peça.', 400);
+                if (!d.clienteId) throw new ApiError('Selecione o cliente dono da peça.', 400);
+                const corpo = {
+                    nome: String(d.nome).trim(), cliente_id: d.clienteId,
+                    tipo: d.tipo || null, descricao: d.descricao || null,
+                    peso_medio: d.pesoMedio === '' || d.pesoMedio == null ? null : Number(d.pesoMedio)
+                };
+                let id = d.id;
+                if (id) {
+                    const atual = lastPecas.find(p => p.id === id);
+                    if (!atual) throw new ApiError('Peça não encontrada.', 404);
+                    const patch = {};
+                    Object.keys(corpo).forEach(k => { if (String(corpo[k] ?? '') !== String(atual[k] ?? '')) patch[k] = corpo[k]; });
+                    if (Object.keys(patch).length) await WCHub.patch('pecas/' + id, patch);
+                } else {
+                    Object.keys(corpo).forEach(k => { if (corpo[k] === null) delete corpo[k]; });
+                    const r = await WCHub.post('pecas', corpo);
+                    id = (Array.isArray(r.data) ? r.data[0] : r.data).id;
+                }
+                const atualEpc = (lastIdx.byId.get(id) || {}).epc;
+                if (epc && epc !== atualEpc) await vincularEtiqueta(epc, id, u);
+                invalidar();
+                await carregar(true);
+                return clone(lastIdx.byId.get(id));
             },
-            /** Remove o cadastro. As coletas antigas desse código passam a "não cadastradas". */
+            /** Exclui a peça na API (pode ser recusado se ela já tiver leituras). */
             async remove(id) {
                 requireAdmin();
-                await WCHub.del('leituras_pecas/' + id);
-                WCHub.invalidate('leituras');
-                await loadPecas(true);
+                try { await WCHub.del('pecas/' + id); }
+                catch (e) {
+                    if (e.status === 409) throw new ApiError('A API não deixou excluir: esta peça já tem leituras registradas.', 409);
+                    throw e;
+                }
+                invalidar();
+                await carregar(true);
                 return { ok: true };
             }
         },
 
         etiquetas: {
-            /** Procura uma etiqueta na API: cadastro da peça + coletas já registradas. */
+            /** Procura uma etiqueta: peça vinculada + coletas já registradas. */
             async consultar(epc) {
                 epc = U.cleanEpc(epc);
                 const peca = await Api.pecas.byEpc(epc, true);
-                const coletas = lastLeituras.filter(l => l.codigo === epc && l.etapa !== 'cadastro').sort((a, b) => ts(b) - ts(a));
+                const coletas = lastLeituras.filter(l => l.codigo === epc && !isVinculo(l)).sort((a, b) => ts(b) - ts(a));
                 let cliente = null;
                 const cid = peca ? peca.clienteId : (coletas[0] && coletas[0].cliente_id);
                 if (cid) { try { cliente = (await Api.clientes.list()).find(c => c.id === cid) || null; } catch (e) { } }
@@ -310,12 +379,11 @@ window.Api = (function () {
                     totalLeituras: coletas.reduce((n, l) => n + 1 + (+ex(l).repeticoes || 0), 0)
                 };
             },
-
-            /** Códigos coletados que ainda não têm cadastro de peça (aparecem em vermelho). */
+            /** Códigos coletados que ainda não têm peça vinculada (aparecem em vermelho). */
             async semVinculo(force) {
-                await loadPecas(force);
+                await carregar(force);
                 const map = new Map();
-                lastLeituras.filter(l => l.etapa !== 'cadastro' && !lastIdx.byEpc.has(l.codigo)).forEach(l => {
+                lastLeituras.filter(l => !isVinculo(l) && !l.peca_id && !lastIdx.byEpc.has(l.codigo)).forEach(l => {
                     const t = ts(l), x = ex(l);
                     const e = map.get(l.codigo) || { epc: l.codigo, tid: null, primeiraLeitura: t, ultimaLeitura: t, leituras: 0, sessaoId: l.lote, clienteId: l.cliente_id || null, etapa: l.etapa };
                     e.leituras += 1 + (+x.repeticoes || 0);
@@ -329,7 +397,7 @@ window.Api = (function () {
 
         sessoes: {
             async list(force) {
-                await loadPecas(force);
+                await carregar(force);
                 const remotas = sessionsFromLeituras(lastLeituras);
                 const pend = Store.read('sessoesPendentes', []).map(s => Object.assign({}, s, { pendente: true }));
                 return clone(pend.concat(remotas.filter(r => !pend.some(p => p.id === r.id))).sort((a, b) => b.inicio - a.inicio));
@@ -362,11 +430,11 @@ window.Api = (function () {
                 Store.write('sessaoAtiva', s);
                 return { ok: true, total: s.eventos.length };
             },
-            /** Conclui: envia uma coleta por etiqueta lida para a API (ou guarda na fila se estiver sem internet). */
+            /** Conclui: envia uma coleta por etiqueta lida (ou guarda na fila se estiver sem internet). */
             async concluir(id, observacoes) {
                 const s = Store.read('sessaoAtiva', null);
                 if (!s || s.id !== id) throw new ApiError('Sessão não encontrada.', 404);
-                await loadPecas(true).catch(() => { });
+                await carregar(true).catch(() => { });
                 const sum = DOMAIN.summarize(s, lastIdx);
                 const op = DOMAIN.operacao(s.operacao);
                 s.fim = Date.now();
@@ -374,27 +442,27 @@ window.Api = (function () {
                 if (observacoes !== undefined) s.observacoes = observacoes;
                 const meta = {
                     numero: s.numero, operacao: s.operacao, modo: s.modo, clienteId: s.clienteId || null, local: s.local || null,
-                    operador: { id: s.operadorId, nome: s.operadorNome }, inicio: s.inicio, fim: s.fim,
-                    observacoes: s.observacoes || '', invalidos: sum.invalidos
+                    inicio: s.inicio, fim: s.fim, observacoes: s.observacoes || '', invalidos: sum.invalidos
                 };
                 const registros = [];
                 s.movimentos = [];
                 sum.reconhecidas.concat(sum.semCadastro).forEach(r => {
                     const p = r.peca || null;
-                    const div = r.divergencia || (p ? null : 'nao_cadastrada');
                     const para = op.etapa && p && r.divergencia !== 'outro_cliente' ? op.etapa : null;
                     if (para && p.status !== para) s.movimentos.push({ pecaId: p.id, de: p.status, para });
-                    registros.push({
-                        codigo: r.epc, etapa: op.api, lote: s.lote,
-                        lido_em: new Date(r.ts).toISOString(), data: isoDate(r.ts), quantidade: 1, leitor: leitorNome(),
-                        tipo_peca: p ? p.tipo : null,
-                        cliente_id: p ? p.clienteId : (s.clienteId || null),
+                    const reg = {
+                        id: uuid(), codigo: r.epc, etapa: op.api, lote: s.lote,
+                        lido_em: new Date(r.ts).toISOString(), quantidade: 1, leitor: leitorNome(),
                         dados_extras: {
                             app: APP, tipo: 'coleta', sessao: registros.length ? meta : Object.assign({ esperadas: s.esperadas || null }, meta),
-                            repeticoes: Math.max(0, r.count - 1), cadastrada: !!p, divergencia: div,
-                            de: p ? p.status : null, para, pecaRef: p ? p.id : null
+                            repeticoes: Math.max(0, r.count - 1), cadastrada: !!p, divergencia: r.divergencia || (p ? null : 'nao_cadastrada'),
+                            de: p ? p.status : null, para
                         }
-                    });
+                    };
+                    // peça conhecida: a API herda cliente e tipo do cadastro (e recusa cliente diferente)
+                    if (p) reg.peca_id = p.id;
+                    else if (s.clienteId) reg.cliente_id = s.clienteId;
+                    registros.push(reg);
                 });
                 Store.write('sessaoAtiva', null);
                 if (!registros.length) return Object.assign(clone(s), { vazia: true });
@@ -405,6 +473,7 @@ window.Api = (function () {
                 for (let i = 0; i < pedacos.length; i++) {
                     try { await WCHub.post('leituras_pecas', pedacos[i]); }
                     catch (e) {
+                        if (e.status === 409) continue;   // reenvio de algo já gravado
                         if (!e.offline) throw e;
                         Store.write('fila', fila().concat(pedacos.slice(i).map(r => ({ lote: s.lote, registros: r }))));
                         pendente = true;
@@ -412,7 +481,7 @@ window.Api = (function () {
                     }
                 }
                 if (pendente) Store.write('sessoesPendentes', Store.read('sessoesPendentes', []).concat([s]));
-                WCHub.invalidate('leituras');
+                invalidar();
                 return Object.assign(clone(s), { pendente });
             },
             async cancelar() { Store.write('sessaoAtiva', null); return { ok: true }; },
