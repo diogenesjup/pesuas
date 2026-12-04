@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <!--
+    Content-Security-Policy: o app fala com o servidor configurado em js/config.js (connect-src *),
+    carrega ícones (lucide) do jsDelivr e fontes do Google Fonts.
+  -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: gap: https://ssl.gstatic.com; connect-src * data: blob:; img-src * data: blob: 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com; media-src *; frame-src *">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="msapplication-tap-highlight" content="no">
+  <meta name="viewport" content="initial-scale=1, width=device-width, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#FFFFFF">
+  <title>GetHotLeads</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="css/app.css?v=20261205ghl6">
+</head>
+<body>
+  <div id="splash"><img class="splash-img" src="assets/images/logo.png" alt="GetHotLeads"><span class="spinner"></span></div>
+
+  <div id="app">
+    <header id="topbar" class="topbar"></header>
+    <main id="view" class="view"></main>
+    <nav id="tabbar" class="tabbar"></nav>
+  </div>
+  <div id="toasts" class="toasts"></div>
+
+  <script src="cordova.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="js/config.js?v=20261205ghl6"></script>
+  <script src="js/core.js?v=20261205ghl6"></script>
+  <script src="js/app.js?v=20261205ghl6"></script>
+  <script src="js/auth.js?v=20261205ghl6"></script>
+  <script src="js/location.js?v=20261205ghl6"></script>
+  <script src="js/client.js?v=20261205ghl6"></script>
+  <script src="js/pro.js?v=20261205ghl6"></script>
+  <script src="js/properties.js?v=20261205ghl6"></script>
+  <script src="js/simulator.js?v=20261205ghl6"></script>
+</body>
+</html>

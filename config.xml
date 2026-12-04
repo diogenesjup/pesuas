@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- config.xml reference: https://cordova.apache.org/docs/en/latest/config_ref/ -->
+<widget xmlns     = "http://www.w3.org/ns/widgets"
+        xmlns:gap = "http://phonegap.com/ns/1.0"
+        xmlns:android = "http://schemas.android.com/apk/res/android"
+        id        = "com.fabricadeplugins.gethotleads"
+        version   = "1.0.0">
+
+    <!-- App único para CLIENTE e PROFISSIONAL (troca de modo dentro do app).
+         Servidor (stage/produção): www/js/config.js
+         LEMBRAR: conferir o ID acima antes de publicar nas lojas (não dá para mudar depois). -->
+
+    <name>GetHotLeads</name>
+
+    <description>
+        Peça orçamentos grátis e contrate profissionais de confiança, ou receba pedidos de clientes perto de você.
+    </description>
+
+    <author href="https://fabricadeplugins.com.br/" email="contato@fabricadeplugins.com.br">
+        Fabrica de Plugins
+    </author>
+
+    <content src="index.html" />
+
+    <preference name="DisallowOverscroll" value="true" />
+    <preference name="Orientation" value="portrait" />
+    <preference name="StatusBarOverlaysWebView" value="false" />
+    <preference name="StatusBarBackgroundColor" value="#FFFFFF" />
+    <preference name="StatusBarStyle" value="darkcontent" />
+    <preference name="BackgroundColor" value="0xFFFFFFFF" />
+
+    <!-- Splash nativa (Android 12+): fundo na cor da marca + ícone do app.
+         Troque res/android/1024x1024.png pelo ícone novo (Admin > Criador de ícones > base.png). -->
+    <preference name="AndroidWindowSplashScreenBackground" value="#FFFFFF" />
+    <preference name="AndroidWindowSplashScreenIconBackgroundColor" value="#FFFFFF" />
+    <preference name="AndroidWindowSplashScreenAnimatedIcon" value="res/android/1024x1024.png" />
+    <preference name="AutoHideSplashScreen" value="true" />
+    <preference name="SplashScreenDelay" value="5" />
+    <preference name="FadeSplashScreen" value="false" />
+    <preference name="ShowSplashScreenSpinner" value="false" />
+
+    <plugin name="cordova-plugin-inappbrowser" />
+    <plugin name="cordova-plugin-statusbar" />
+    <plugin name="cordova-plugin-geolocation" />
+
+    <!-- Links e intents liberados (WhatsApp, telefone, e-mail, mapas e páginas de pagamento) -->
+    <access origin="*" />
+    <allow-navigation href="*" />
+    <allow-intent href="http://*/*" />
+    <allow-intent href="https://*/*" />
+    <allow-intent href="tel:*" />
+    <allow-intent href="sms:*" />
+    <allow-intent href="mailto:*" />
+    <allow-intent href="geo:*" />
+    <allow-intent href="whatsapp:*" />
+
+    <platform name="android">
+
+        <preference name="Scheme" value="https" />
+        <preference name="ScrollEnabled" value="true" />
+        <plugin name="cordova-plugin-ionic-webview" />
+
+        <preference name="android-gradlePluginVersion" value="8.5.1" />
+        <preference name="android-gradleVersion" value="8.10.2" />
+
+        <preference name="android-minSdkVersion" value="32" />
+        <preference name="android-targetSdkVersion" value="36" />
+
+        <!-- Google Play: GPS, localização e tela em retrato ficam OPCIONAIS no manifesto (o app funciona sem eles).
+             Sem isso a Play Console bloqueia tablets, Chromebooks e Android XR.
+             Feito por hook porque <edit-config> quebra o build no Appflow ("Unable to graft xml"). -->
+        <hook type="after_prepare" src="scripts/android-optional-features.js" />
+
+        <!-- Abrir o WhatsApp/telefone a partir do app (Android 11+ exige declarar) -->
+        <config-file target="AndroidManifest.xml" parent="/manifest">
+            <queries>
+                <package android:name="com.whatsapp" />
+                <package android:name="com.whatsapp.w4b" />
+                <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
+                <intent><action android:name="android.intent.action.DIAL" /></intent>
+                <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="mailto" /></intent>
+            </queries>
+        </config-file>
+
+        <icon density="ldpi" height="36" src="www/assets/images/icones/36.png" width="36" />
+        <icon density="ldpi" height="40" src="www/assets/images/icones/40.png" width="40" />
+        <icon density="mdpi" height="57" src="www/assets/images/icones/57.png" width="57" />
+        <icon density="mdpi" height="64" src="www/assets/images/icones/64.png" width="64" />
+        <icon density="hdpi" height="72" src="www/assets/images/icones/72.png" width="72" />
+        <icon density="xhdpi" height="114" src="www/assets/images/icones/114.png" width="114" />
+        <icon density="xhdpi" height="120" src="www/assets/images/icones/120.png" width="120" />
+        <icon density="xxhdpi" height="144" src="www/assets/images/icones/144.png" width="144" />
+        <icon density="xxhdpi" height="152" src="www/assets/images/icones/152.png" width="152" />
+        <icon density="xxhdpi" height="173" src="www/assets/images/icones/173.png" width="173" />
+        <icon density="xhdpi" height="96" src="www/assets/images/icones/96.png" width="96" />
+        <icon density="xxhdpi" height="180" src="www/assets/images/icones/180.png" width="180" />
+        <icon density="xxxhdpi" height="192" src="www/assets/images/icones/192.png" width="192" />
+        <icon density="xxxhdpi" height="225" src="www/assets/images/icones/225.png" width="225" />
+        <icon density="xxxhdpi" height="320" src="www/assets/images/icones/320.png" width="320" />
+        <icon density="xxxhdpi" height="512" src="www/assets/images/icones/512.png" width="512" />
+        <icon density="xxxhdpi" height="768" src="www/assets/images/icones/768.png" width="768" />
+        <icon density="xxxhdpi" height="960" src="www/assets/images/icones/960.png" width="960" />
+        <icon density="xxxhdpi" height="1024" src="www/assets/images/icones/1024x1024.png" width="1024" />
+
+    </platform>
+
+    <platform name="ios">
+        <!-- Rolagem da página no iOS: o cordova-plugin-ionic-webview vem com ScrollEnabled desligado no iOS,
+             e as telas do app rolam o documento (body). Sem isto nada rola no iPhone. -->
+        <preference name="ScrollEnabled" value="true" />
+
+        <edit-config target="NSLocationWhenInUseUsageDescription" file="*-Info.plist" mode="merge">
+            <string>Usamos sua localização para mostrar profissionais perto de você.</string>
+        </edit-config>
+        <splash src="www/assets/images/icones/1024x1024.png" />
+
+        <preference name="deployment-target" value="15.0" />
+        <preference name="WKWebViewOnly" value="true" />
+
+        <preference name="CFBundleDisplayName" value="GetHotLeads" />
+        <preference name="DevelopmentTeam" value="448W4W2338" />
+
+        <allow-intent href="itms:*" />
+        <allow-intent href="itms-apps:*" />
+        <allow-intent href="whatsapp:*" />
+        <preference name="target-device" value="handset" />
+
+        <!-- Abrir WhatsApp pelo app -->
+        <edit-config target="LSApplicationQueriesSchemes" file="*-Info.plist" mode="merge">
+            <array><string>whatsapp</string><string>tel</string><string>mailto</string></array>
+        </edit-config>
+
+        <icon density="ldpi" height="36" src="www/assets/images/icones/36.png" width="36" />
+        <icon density="ldpi" height="40" src="www/assets/images/icones/40.png" width="40" />
+        <icon density="mdpi" height="57" src="www/assets/images/icones/57.png" width="57" />
+        <icon density="mdpi" height="64" src="www/assets/images/icones/64.png" width="64" />
+        <icon density="hdpi" height="72" src="www/assets/images/icones/72.png" width="72" />
+        <icon density="xhdpi" height="114" src="www/assets/images/icones/114.png" width="114" />
+        <icon density="xhdpi" height="120" src="www/assets/images/icones/120.png" width="120" />
+        <icon density="xxhdpi" height="144" src="www/assets/images/icones/144.png" width="144" />
+        <icon density="xxhdpi" height="152" src="www/assets/images/icones/152.png" width="152" />
+        <icon density="xxhdpi" height="173" src="www/assets/images/icones/173.png" width="173" />
+        <icon density="xhdpi" height="96" src="www/assets/images/icones/96.png" width="96" />
+        <icon density="xxhdpi" height="180" src="www/assets/images/icones/180.png" width="180" />
+        <icon density="xxxhdpi" height="192" src="www/assets/images/icones/192.png" width="192" />
+        <icon density="xxxhdpi" height="225" src="www/assets/images/icones/225.png" width="225" />
+        <icon density="xxxhdpi" height="320" src="www/assets/images/icones/320.png" width="320" />
+        <icon density="xxxhdpi" height="512" src="www/assets/images/icones/512.png" width="512" />
+        <icon density="xxxhdpi" height="768" src="www/assets/images/icones/768.png" width="768" />
+        <icon density="xxxhdpi" height="960" src="www/assets/images/icones/960.png" width="960" />
+
+        <icon height="20" src="www/assets/images/icones/20.png" width="20" />
+        <icon height="29" src="www/assets/images/icones/29.png" width="29" />
+        <icon height="58" src="www/assets/images/icones/58.png" width="58" />
+        <icon height="87" src="www/assets/images/icones/87.png" width="87" />
+        <icon height="60" src="www/assets/images/icones/60.png" width="60" />
+        <icon height="80" src="www/assets/images/icones/80.png" width="80" />
+        <icon height="76" src="www/assets/images/icones/76.png" width="76" />
+        <icon height="167" src="www/assets/images/icones/167.png" width="167" />
+
+        <icon density="xxxhdpi" height="1024" src="www/assets/images/icones/1024x1024.png" width="1024" />
+
+        <plugin name="cordova-plugin-ionic-webview" spec="^5.0.0" />
+        <plugin name="cordova-plugin-statusbar" spec="^2.4.3" />
+    </platform>
+
+</widget>

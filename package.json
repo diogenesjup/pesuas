@@ -1,0 +1,32 @@
+{
+  "name": "com.fabricadeplugins.gethotleads",
+  "displayName": "GetHotLeads",
+  "version": "1.0.0",
+  "description": "App GetHotLeads (cliente e profissional em um app só)",
+  "main": "index.html",
+  "scripts": {
+    "test": "echo \"sem testes\""
+  },
+  "keywords": [
+    "gethotleads",
+    "cordova"
+  ],
+  "author": "Fabrica de Plugins",
+  "license": "ISC",
+  "devDependencies": {
+    "cordova-android": "^13.0.0",
+    "cordova-ios": "^7.1.1"
+  },
+  "cordova": {
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "plugins": {
+      "cordova-plugin-inappbrowser": {},
+      "cordova-plugin-statusbar": {},
+      "cordova-plugin-geolocation": {},
+      "cordova-plugin-ionic-webview": {}
+    }
+  }
+}

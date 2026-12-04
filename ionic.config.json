@@ -1,0 +1,36 @@
+{
+  "name": "com.fabricadeplugins.gethotleads",
+  "version": "1.0.0",
+  "description": "GetHotLeads",
+  "main": "index.html",
+  "scripts": {
+    "test": "test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/diogenesjup/gethotleads.git"
+  },
+  "keywords": [
+    "gethotleads"
+  ],
+  "author": "Fabrica de Plugins",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/diogenesjup/gethotleads/issues"
+  },
+  "homepage": "https://github.com/diogenesjup/gethotleads#readme",
+  "devDependencies": {
+    "cordova-android": "^13.0.0"
+  },
+  "cordova": {
+    "platforms": [
+      "android"
+    ],
+    "plugins": {
+      "cordova-plugin-android-permissions": {},
+      "cordova-plugin-inappbrowser": {},
+      "cordova-plugin-statusbar": {},
+      "cordova-plugin-ionic-webview": {}
+    }
+  }
+}
