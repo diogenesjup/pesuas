@@ -9,6 +9,7 @@ Screens.register('calibracao', {
         const hist = [];          // { epc, raw, valid, ts, meta, count, status, result, error }
         const stats = { total: 0, found: 0, notFound: 0 };
         let apiOk = null;
+        let simulando = false;   // Teste 4: leituras falsas não são gravadas na API
 
         el.innerHTML = `
             ${Router.canGoBack ? Router.backLink() : ''}
@@ -173,7 +174,8 @@ Screens.register('calibracao', {
                 addLog('— Teste 3: nenhum campo focado, escutando a tela. Aperte o gatilho.', 'sep');
             }
             if (t === 'simular') {
-                addLog('— Teste 4: enviando teclas falsas como se fosse o R12…', 'sep');
+                addLog('— Teste 4: enviando teclas falsas como se fosse o R12 (não é gravado na API)…', 'sep');
+                simulando = true; setTimeout(() => { simulando = false; }, 3000);
                 const epc = 'E2806995' + Date.now().toString(16).toUpperCase().padStart(16, '0').slice(-16);
                 // teclas sintéticas não escrevem em campos: enviamos para a tela (caminho "tecla")
                 if (document.activeElement) document.activeElement.blur();
@@ -253,6 +255,11 @@ Screens.register('calibracao', {
             } catch (e) {
                 item.status = 'error'; item.error = e.message; apiOk = false;
             }
+            // registra a leitura na API (identificação, sem mudar a etapa). Leituras de teste não são gravadas.
+            if (ev.source !== 'simulated' && !simulando) {
+                try { await Api.coletas.identificar(ev.epc, ev.ts); item.registrada = true; }
+                catch (e) { item.registrada = false; }
+            }
             if (!ctx.alive) return;
             renderHero(); renderLast(); renderHist();
             if (hist[0] === item) showResult(item);
@@ -292,6 +299,7 @@ Screens.register('calibracao', {
                         <div class="ig"><small>Velocidade</small><span>${speed}${m.avgGap ? ' · ' + m.avgGap + ' ms/tecla' : ''}</span></div>
                         <div class="ig"><small>Final da leitura</small><span>${term}</span></div>
                         <div class="ig span-2"><small>Cadastro</small><span>${lp ? 'Cadastrada como ' + U.esc(lp.nome) + ' · ' + U.esc(lp.tipo) : 'Sem cadastro de peça'}</span></div>
+                        <div class="ig span-2"><small>Registro na API</small><span>${it.registrada ? (lp ? 'Leitura registrada' : '<span style="color:var(--danger)">Leitura registrada em vermelho (peça a cadastrar)</span>') : it.source === 'simulated' || it.registrada === undefined && it.status !== 'checking' ? 'Leitura de teste: não registrada' : it.registrada === false ? 'Não registrada (tentará de novo)' : '—'}</span></div>
                         ${it.error ? `<div class="ig span-2"><small>Erro</small><span style="color:var(--danger)">${U.esc(it.error)}</span></div>` : ''}
                     </div>
                     <div class="btn-row mt-16">
@@ -354,16 +362,17 @@ Screens.register('calibracao', {
             } else if (it.status === 'notfound') {
                 opts = {
                     tone: 'danger', icon: 'tag', title: 'Peça não cadastrada',
-                    message: Api.auth.isAdmin()
-                        ? 'A etiqueta foi lida corretamente, mas ainda não existe cadastro desta peça na API.'
-                        : 'A etiqueta foi lida corretamente, mas ainda não existe cadastro desta peça na API. Um administrador precisa cadastrá-la.',
+                    message: (it.registrada ? 'A leitura foi registrada e fica <b>em vermelho</b> ' : 'Esta etiqueta ainda não tem peça cadastrada. ')
+                        + (Api.auth.isAdmin()
+                            ? (it.registrada ? 'até a peça ser cadastrada. Quer cadastrar agora?' : 'Quer cadastrar agora?')
+                            : (it.registrada ? 'para um administrador cadastrar a peça.' : 'Um administrador precisa cadastrá-la.')),
                     content: `<div class="match-epc mono">${U.esc(it.epc)}</div>
                         <div class="summary-list">
                             ${it.result && it.result.totalLeituras ? `<div><span>Coletas já registradas</span><b style="color:var(--danger)">${it.result.totalLeituras}</b></div>` : ''}
                             <div><span>Formato</span><b>${it.epc.length * 4} bits</b></div>
                         </div>`,
                     actions: Api.auth.isAdmin()
-                        ? [{ label: 'Continuar lendo', value: 'ok', variant: 'ghost' }, { label: 'Cadastrar peça', value: 'link', variant: 'primary', icon: 'plus' }]
+                        ? [{ label: 'Deixar em vermelho', value: 'ok', variant: 'ghost' }, { label: 'Cadastrar peça', value: 'link', variant: 'primary', icon: 'plus' }]
                         : [{ label: 'Continuar lendo', value: 'ok', variant: 'primary' }]
                 };
             } else if (it.status === 'invalid') {

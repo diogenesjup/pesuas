@@ -20,7 +20,9 @@ window.DOMAIN = (function () {
         { id: 'finalizacao', label: 'Finalização', etapa: 'finalizada', api: 'dobra' },
         { id: 'expedicao', label: 'Expedição', etapa: 'expedida', api: 'expedicao' },
         { id: 'entrega', label: 'Entrega', etapa: 'entregue', api: 'entrega' },
-        { id: 'inventario', label: 'Inventário', etapa: null, api: 'inventario' }
+        { id: 'inventario', label: 'Inventário', etapa: null, api: 'inventario' },
+        // leitura avulsa (ex.: Calibração): registra que a peça foi vista, sem mudar a etapa
+        { id: 'identificacao', label: 'Identificação', etapa: null, api: 'leitura' }
     ];
 
     // Valor do campo "etapa" das leituras na API -> situação da peça

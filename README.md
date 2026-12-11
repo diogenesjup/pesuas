@@ -82,7 +82,15 @@ EPC válido: hexadecimal de 16 a 64 caracteres em múltiplos de 4 (as etiquetas 
 - A etapa da peça muda ao **concluir** uma sessão (Recebimento → Recebida, Lavagem → Em lavagem, …). Inventário não altera a etapa.
 - Conferência por cliente: peças de outro cliente são divergência e não são movimentadas.
 - Conferência por lote: compara com a lista esperada (faltantes e extras).
-- Etiqueta sem cadastro: a coleta é registrada mesmo assim e fica em vermelho; o admin cadastra a peça com essa etiqueta e as coletas antigas passam a ser reconhecidas.
+- **Toda leitura é gravada na hora** em que a etiqueta é lida (sessão de leitura e Calibração), não só ao concluir.
+  "Encerrar" uma sessão sem concluir mantém as leituras; "Concluir" só completa os dados da sessão.
+- **Peça não cadastrada**: a leitura é gravada mesmo assim e fica **em vermelho** (Peças → Não cadastradas, Início,
+  Relatórios) até um admin cadastrar a peça com essa etiqueta; aí as leituras antigas passam a ser reconhecidas.
+  - **Admin**: ao ler, recebe o aviso “Peça não cadastrada” com *Cadastrar agora*, *Deixar em vermelho* ou
+    *Não perguntar mais nesta sessão*.
+  - **Operador**: não recebe aviso de cadastro; vê a leitura em vermelho na lista.
+- **Calibração**: cada leitura é gravada como *Identificação* (etapa `leitura`, lote `IDENT-AAAAMMDD-…`), sem mudar a etapa.
+- **Leituras de teste não vão para a API**: sessão com leitor simulado e o Teste 4 (teclas falsas) da Calibração.
 - Reenvio da mesma coleta (mesmo `id`) é recusado pela API com 409 e o app trata como já enviado.
 - Uma etiqueta não pode estar em duas peças.
 

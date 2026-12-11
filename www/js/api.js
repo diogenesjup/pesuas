@@ -10,7 +10,9 @@
  *                 em /leituras_pecas com codigo + peca_id e etapa "cadastro" (vínculo).
  *                 Vale o vínculo mais recente de cada código.
  *   Coletas    -> /leituras_pecas com a etapa da operação (entrada, lavagem, dobra…), peca_id
- *                 quando a etiqueta é conhecida e o operador vindo do token.
+ *                 quando a etiqueta é conhecida e o operador vindo do token. Cada etiqueta nova é
+ *                 gravada NA HORA em que é lida (não só ao concluir), para nada se perder.
+ *   Identificação -> leitura avulsa (Calibração), etapa "leitura": registra sem mudar a etapa.
  *   Sessões    -> coletas com o mesmo "lote"; dados da sessão em dados_extras.sessao.
  *   Não cadastradas -> coletas cujo código não tem vínculo com peça (aparecem em vermelho).
  *   Meus dados -> CPF e celular ficam em /colaboradores/{id} (são usados no login).
@@ -221,6 +223,59 @@ window.Api = (function () {
         return { enviados, restantes: restantes.length };
     }
 
+    // ---- envio imediato: cada etiqueta nova vai para a API em ~1 s (em lote, com id único)
+    let aEnviar = [], timerEnvio = null;
+    function agendarEnvio(reg, lote) {
+        aEnviar.push({ reg, lote });
+        clearTimeout(timerEnvio);
+        timerEnvio = setTimeout(() => { enviarAgora().catch(() => { }); }, 1000);
+    }
+    async function enviarAgora() {
+        clearTimeout(timerEnvio); timerEnvio = null;
+        const itens = aEnviar.splice(0);
+        if (!itens.length) return { enviados: 0 };
+        const registros = itens.map(x => x.reg);
+        try {
+            await WCHub.post('leituras_pecas', registros);
+        } catch (e) {
+            if (e.status !== 409) {
+                // guarda no aparelho e reenvia depois (os mesmos ids: a API recusa duplicado com 409)
+                Store.write('fila', fila().concat([{ lote: itens[0].lote, registros }]));
+                events.emit('envio_pendente', { offline: !!e.offline, erro: e.message });
+                return { pendente: true };
+            }
+        }
+        invalidar();
+        events.emit('leituras_enviadas', { total: registros.length });
+        return { enviados: registros.length };
+    }
+
+    /** Monta a leitura de uma etiqueta para a API, com a situação da peça no momento da leitura. */
+    function montarRegistro(epc, t, { opId, lote, meta, clienteId, modo }) {
+        const op = DOMAIN.operacao(opId);
+        const p = lastIdx.byEpc.get(epc) || null;
+        const outroCliente = !!(p && modo === 'cliente' && clienteId && p.clienteId !== clienteId);
+        const para = op.etapa && p && !outroCliente ? op.etapa : null;
+        const reg = {
+            id: uuid(), codigo: epc, etapa: op.api, lote,
+            lido_em: new Date(t).toISOString(), quantidade: 1, leitor: leitorNome(),
+            dados_extras: {
+                app: APP, tipo: opId === 'identificacao' ? 'identificacao' : 'coleta', sessao: meta,
+                cadastrada: !!p, divergencia: p ? (outroCliente ? 'outro_cliente' : null) : 'nao_cadastrada',
+                de: p ? p.status : null, para
+            }
+        };
+        // peça conhecida: a API herda cliente e tipo do cadastro (e recusa cliente diferente)
+        if (p) reg.peca_id = p.id;
+        else if (clienteId) reg.cliente_id = clienteId;
+        return { reg, peca: p };
+    }
+
+    const metaSessao = s => ({
+        numero: s.numero, operacao: s.operacao, modo: s.modo, clienteId: s.clienteId || null,
+        local: s.local || null, inicio: s.inicio
+    });
+
     // ================================================================== API pública
 
     const Api = {
@@ -398,7 +453,8 @@ window.Api = (function () {
         sessoes: {
             async list(force) {
                 await carregar(force);
-                const remotas = sessionsFromLeituras(lastLeituras);
+                const ativa = Store.read('sessaoAtiva', null);
+                const remotas = sessionsFromLeituras(lastLeituras).filter(s => !ativa || s.id !== ativa.lote);
                 const pend = Store.read('sessoesPendentes', []).map(s => Object.assign({}, s, { pendente: true }));
                 return clone(pend.concat(remotas.filter(r => !pend.some(p => p.id === r.id))).sort((a, b) => b.inicio - a.inicio));
             },
@@ -423,6 +479,24 @@ window.Api = (function () {
                 Store.write('sessaoAtiva', s);
                 return clone(s);
             },
+            /**
+             * Registra na API, na hora, uma etiqueta lida pela primeira vez nesta sessão.
+             * Peça não cadastrada também é gravada (sem peca_id) e fica em vermelho até alguém cadastrar.
+             */
+            registrarLeitura(id, ev) {
+                const s = Store.read('sessaoAtiva', null);
+                if (!s || s.id !== id || !ev.valid) return null;
+                if (s.simulada) return { simulada: true, peca: lastIdx.byEpc.get(ev.epc) || null };   // teste: não grava
+                s.enviados = s.enviados || {};
+                if (s.enviados[ev.epc]) return { repetida: true, peca: lastIdx.byEpc.get(ev.epc) || null };
+                const primeira = !Object.keys(s.enviados).length;
+                const meta = Object.assign(metaSessao(s), primeira && s.esperadas ? { esperadas: s.esperadas } : {});
+                const { reg, peca } = montarRegistro(ev.epc, ev.ts, { opId: s.operacao, lote: s.lote, meta, clienteId: s.clienteId, modo: s.modo });
+                s.enviados[ev.epc] = { id: reg.id, extras: reg.dados_extras };
+                Store.write('sessaoAtiva', s);
+                agendarEnvio(reg, s.lote);
+                return { peca, registroId: reg.id };
+            },
             async eventos(id, evs) {
                 const s = Store.read('sessaoAtiva', null);
                 if (!s || s.id !== id) throw new ApiError('Sessão não está em andamento.', 409);
@@ -440,53 +514,78 @@ window.Api = (function () {
                 s.fim = Date.now();
                 s.status = 'concluida';
                 if (observacoes !== undefined) s.observacoes = observacoes;
-                const meta = {
-                    numero: s.numero, operacao: s.operacao, modo: s.modo, clienteId: s.clienteId || null, local: s.local || null,
-                    inicio: s.inicio, fim: s.fim, observacoes: s.observacoes || '', invalidos: sum.invalidos
-                };
-                const registros = [];
+                if (s.simulada) {   // sessão de teste com leitor simulado: nada vai para a API
+                    Store.write('sessaoAtiva', null);
+                    return Object.assign(clone(s), { simulada: true });
+                }
+                s.enviados = s.enviados || {};
                 s.movimentos = [];
+                // garante que toda etiqueta lida foi registrada (as leituras normalmente já foram na hora)
                 sum.reconhecidas.concat(sum.semCadastro).forEach(r => {
                     const p = r.peca || null;
                     const para = op.etapa && p && r.divergencia !== 'outro_cliente' ? op.etapa : null;
                     if (para && p.status !== para) s.movimentos.push({ pecaId: p.id, de: p.status, para });
-                    const reg = {
-                        id: uuid(), codigo: r.epc, etapa: op.api, lote: s.lote,
-                        lido_em: new Date(r.ts).toISOString(), quantidade: 1, leitor: leitorNome(),
-                        dados_extras: {
-                            app: APP, tipo: 'coleta', sessao: registros.length ? meta : Object.assign({ esperadas: s.esperadas || null }, meta),
-                            repeticoes: Math.max(0, r.count - 1), cadastrada: !!p, divergencia: r.divergencia || (p ? null : 'nao_cadastrada'),
-                            de: p ? p.status : null, para
-                        }
-                    };
-                    // peça conhecida: a API herda cliente e tipo do cadastro (e recusa cliente diferente)
-                    if (p) reg.peca_id = p.id;
-                    else if (s.clienteId) reg.cliente_id = s.clienteId;
-                    registros.push(reg);
+                    if (!s.enviados[r.epc]) {
+                        const { reg } = montarRegistro(r.epc, r.ts, { opId: s.operacao, lote: s.lote, meta: metaSessao(s), clienteId: s.clienteId, modo: s.modo });
+                        s.enviados[r.epc] = { id: reg.id, extras: reg.dados_extras };
+                        agendarEnvio(reg, s.lote);
+                    }
                 });
                 Store.write('sessaoAtiva', null);
-                if (!registros.length) return Object.assign(clone(s), { vazia: true });
+                const ids = Object.keys(s.enviados);
+                if (!ids.length) return Object.assign(clone(s), { vazia: true });
+                await enviarAgora();
 
-                const pedacos = [];
-                for (let i = 0; i < registros.length; i += 500) pedacos.push(registros.slice(i, i + 500));
-                let pendente = false;
-                for (let i = 0; i < pedacos.length; i++) {
-                    try { await WCHub.post('leituras_pecas', pedacos[i]); }
-                    catch (e) {
-                        if (e.status === 409) continue;   // reenvio de algo já gravado
-                        if (!e.offline) throw e;
-                        Store.write('fila', fila().concat(pedacos.slice(i).map(r => ({ lote: s.lote, registros: r }))));
-                        pendente = true;
-                        break;
+                // completa os dados da sessão (término, observações, repetições) — melhor esforço
+                const pendente = fila().some(f => f.lote === s.lote);
+                if (!pendente) {
+                    const fim = { fim: s.fim, observacoes: s.observacoes || '', invalidos: sum.invalidos };
+                    const ajustes = [];
+                    const primeira = s.enviados[ids[0]];
+                    ajustes.push({ id: primeira.id, extras: Object.assign({}, primeira.extras, { sessao: Object.assign({}, primeira.extras.sessao, fim) }) });
+                    sum.reconhecidas.concat(sum.semCadastro).forEach(r => {
+                        const e = s.enviados[r.epc];
+                        if (e && r.count > 1) {
+                            const a = ajustes.find(x => x.id === e.id);
+                            if (a) a.extras.repeticoes = r.count - 1;
+                            else ajustes.push({ id: e.id, extras: Object.assign({}, e.extras, { repeticoes: r.count - 1 }) });
+                        }
+                    });
+                    for (let i = 0; i < ajustes.length; i += 5) {
+                        await Promise.all(ajustes.slice(i, i + 5).map(a => WCHub.patch('leituras_pecas/' + a.id, { dados_extras: a.extras }).catch(() => { })));
                     }
+                } else {
+                    Store.write('sessoesPendentes', Store.read('sessoesPendentes', []).concat([s]));
                 }
-                if (pendente) Store.write('sessoesPendentes', Store.read('sessoesPendentes', []).concat([s]));
                 invalidar();
                 return Object.assign(clone(s), { pendente });
             },
-            async cancelar() { Store.write('sessaoAtiva', null); return { ok: true }; },
+            /** Encerra sem concluir. As leituras já feitas continuam registradas na API. */
+            async cancelar() {
+                await enviarAgora().catch(() => { });
+                Store.write('sessaoAtiva', null);
+                return { ok: true };
+            },
             pendentes: () => fila().length,
             enviarPendentes: enviarFila
+        },
+
+        coletas: {
+            /**
+             * Leitura avulsa (Calibração): registra na API que a etiqueta foi vista, sem mudar a etapa.
+             * Peça não cadastrada fica em vermelho até um admin cadastrar.
+             */
+            async identificar(epc, t) {
+                await carregar().catch(() => { });
+                const u = currentUser() || {};
+                const hoje = isoDate(Date.now()).replace(/-/g, '');
+                const lote = 'IDENT-' + hoje + '-' + String(u.id || 'APP').replace(/-/g, '').slice(0, 6).toUpperCase();
+                const meta = { numero: 'ID-' + hoje.slice(6) + '/' + hoje.slice(4, 6), operacao: 'identificacao', modo: 'mista', clienteId: null, local: 'Calibração do leitor', inicio: U.startOfDay(Date.now()).getTime() };
+                const { reg, peca } = montarRegistro(U.cleanEpc(epc), t || Date.now(), { opId: 'identificacao', lote, meta });
+                agendarEnvio(reg, lote);
+                return { peca: clone(peca), registroId: reg.id };
+            },
+            enviarAgora
         },
 
         /** Índice síncrono do que já foi carregado (leitor em tempo real, simulador). */

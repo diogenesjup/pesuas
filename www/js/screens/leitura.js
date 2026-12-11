@@ -85,7 +85,7 @@ Screens.register('leitura', {
                 <div class="field" id="lrOpF">
                     <label>Etapa da lavanderia</label>
                     <select class="select" id="lrOp">
-                        ${DOMAIN.OPERACOES.filter(o => o.id !== 'inventario').map(o => `<option value="${o.id}">${o.label}</option>`).join('')}
+                        ${DOMAIN.OPERACOES.filter(o => o.id !== 'inventario' && o.id !== 'identificacao').map(o => `<option value="${o.id}">${o.label}</option>`).join('')}
                     </select>
                     <div class="field-hint" id="lrOpHint"></div>
                 </div>
@@ -156,6 +156,7 @@ Screens.register('leitura', {
                 return UI.toast('Selecione o cliente da conferência.', 'warning');
             }
             const data = {
+                simulada: Reader.mode === 'simulated',   // leitor simulado: a sessão não grava na API
                 modo: f.modo,
                 operacao: f.modo === 'inventario' ? 'inventario' : f.operacao,
                 clienteId: (f.modo === 'cliente' || f.modo === 'lote') ? f.clienteId : null,
@@ -228,7 +229,7 @@ Screens.register('sessao-ativa', {
             <div id="saLists" class="mt-16"></div>
 
             <div class="sticky-actions">
-                <button class="btn btn-danger-ghost" id="saCancel">${Icon('x')}<span>Cancelar</span></button>
+                <button class="btn btn-danger-ghost" id="saCancel">${Icon('x')}<span>Encerrar</span></button>
                 <button class="btn btn-primary" id="saFinish">${Icon('check')}<span>Concluir sessão</span></button>
             </div>`;
 
@@ -319,12 +320,15 @@ Screens.register('sessao-ativa', {
             const evs = pending.splice(0);
             if (evs.length) Api.sessoes.eventos(sessao.id, evs).catch(e => UI.toast(UI.errorMessage(e), 'error'));
         };
+        let naoPerguntar = false;   // admin pediu para não ser avisado de novo nesta sessão
         const onTag = ev => {
             const isNew = ev.valid && !sessao.eventos.some(e => e.valid && e.epc === ev.epc);
             const rec = { epc: ev.epc, tid: ev.tid, ts: ev.ts, valid: ev.valid };
             sessao.eventos.push(rec);
             pending.push(rec);
             if (!flushT) flushT = setTimeout(flush, 250);
+            // toda etiqueta nova é registrada na API na hora (cadastrada ou não)
+            if (isNew) Api.sessoes.registrarLeitura(sessao.id, ev);
             lastNewEpc = isNew ? ev.epc : null;
             const p = idx.byEpc.get(ev.epc);
             const cap = $('#saCaption');
@@ -332,11 +336,33 @@ Screens.register('sessao-ativa', {
                 cap.dataset.last = '1';
                 cap.innerHTML = !ev.valid ? `<span style="color:var(--danger)">Leitura inválida descartada</span>` :
                     p ? `<b>${U.esc(p.codigo)}</b> · ${U.esc(p.tipo)}${isNew ? '' : ' <span class="muted">(repetida)</span>'}` :
-                        `<span style="color:var(--danger)"><b>Peça não cadastrada</b> · coleta registrada</span> <span class="mono">${U.esc(ev.epc.slice(-8))}</span>`;
+                        `<span style="color:var(--danger)"><b>Peça não cadastrada</b> · leitura registrada em vermelho</span> <span class="mono">${U.esc(ev.epc.slice(-8))}</span>`;
             }
             U.vibrate(isNew ? (ev.valid && !p ? [30, 60, 30] : 10) : 4);
             renderLists();
+            if (isNew && !p && admin) avisarAdmin(ev.epc);
         };
+
+        /** Admin: avisa na hora que a peça não está cadastrada e oferece cadastrar. */
+        async function avisarAdmin(epc) {
+            if (naoPerguntar || UI.hasOverlay) return;   // com outro aviso aberto, fica só em vermelho na lista
+            const r = await UI.modal({
+                tone: 'danger', icon: 'tag', title: 'Peça não cadastrada',
+                message: 'A leitura já foi registrada e fica <b>em vermelho</b> até a peça ser cadastrada. Quer cadastrar agora?',
+                content: `<div class="match-epc mono">${U.esc(epc)}</div>`,
+                actions: [
+                    { label: 'Cadastrar agora', value: 'cadastrar', variant: 'primary', icon: 'plus' },
+                    { label: 'Deixar em vermelho', value: 'depois', variant: 'ghost' },
+                    { label: 'Não perguntar mais nesta sessão', value: 'nunca', variant: 'ghost' }
+                ]
+            });
+            if (r === 'nunca') { naoPerguntar = true; UI.toast('Peças não cadastradas ficarão em vermelho na lista.', 'info'); }
+            if (r === 'cadastrar' && ctx.alive) {
+                const peca = await PecaForm.open({ epc, clienteId: sessao.clienteId || '' });
+                if (peca && ctx.alive) { idx = Api.indexSync(); renderLists(); }
+            }
+            if (capture && ctx.alive) capture.refocus();
+        }
         ctx.onDestroy(Reader.on('tag', onTag));
         ctx.onDestroy(() => { flush(); if (Reader.state.inventory) Reader.stopInventory(); });
 
@@ -385,7 +411,7 @@ Screens.register('sessao-ativa', {
                 html += `<div class="card group-card diverg" style="margin-bottom:12px">
                     <div class="group-head"><strong>Peças não cadastradas</strong><span class="badge badge-danger">${sum.semCadastro.length}</span></div>
                     ${sum.semCadastro.map(r => `<div class="read-item nao-cad ${r.epc === lastNewEpc ? 'new' : ''}">
-                        <div class="li-main"><div class="li-epc">${U.esc(r.epc)}</div><div class="li-sub">${admin ? 'A coleta será registrada. Cadastre para reconhecer a peça.' : 'A coleta será registrada e fica em vermelho até um administrador cadastrar.'}</div></div>
+                        <div class="li-main"><div class="li-epc">${U.esc(r.epc)}</div><div class="li-sub">${admin ? 'Leitura registrada em vermelho. Cadastre para reconhecer a peça.' : 'Leitura registrada em vermelho até um administrador cadastrar.'}</div></div>
                         <div class="li-end">${admin ? `<button class="btn btn-soft btn-sm" data-cad="${U.esc(r.epc)}">${Icon('plus')}<span>Cadastrar</span></button>` : ''}<small>${U.fmtTime(r.ts, true)}</small></div></div>`).join('')}
                 </div>`;
             }
@@ -450,7 +476,7 @@ Screens.register('sessao-ativa', {
             const ok = await UI.modal({
                 tone: sum.temDivergencia ? 'warning' : 'success', icon: 'clipboard-check',
                 title: 'Concluir sessão #' + sessao.numero + '?',
-                message: (alvo ? 'A etapa das peças é atualizada agora, na conclusão.' : 'Inventário não altera a etapa das peças.') + ' As coletas serão enviadas para a API da Water Clean.',
+                message: 'As leituras já foram registradas na API. ' + (alvo ? 'Concluir fecha a sessão e confirma a etapa das peças.' : 'Inventário não altera a etapa das peças.'),
                 content,
                 actions: [{ label: 'Voltar', value: false, variant: 'ghost' }, { label: 'Concluir', value: true, variant: 'primary' }]
             });
@@ -459,6 +485,10 @@ Screens.register('sessao-ativa', {
             try {
                 const r = await Api.sessoes.concluir(sessao.id, content.querySelector('#finObs').value.trim());
                 l.close();
+                if (r.simulada) {
+                    UI.toast('Sessão de teste com leitor simulado: nada foi enviado para a API.', 'info');
+                    return Router.tab('leitura');
+                }
                 if (r.vazia) {
                     UI.toast('Sessão sem leituras: nada foi enviado.', 'info');
                     return Router.tab('leitura');
@@ -470,11 +500,11 @@ Screens.register('sessao-ativa', {
         };
 
         $('#saCancel').onclick = async () => {
-            const ok = await UI.confirm({ tone: 'danger', icon: 'trash', title: 'Cancelar sessão?', message: 'As leituras desta sessão serão descartadas e nenhuma peça mudará de etapa.', confirm: 'Cancelar sessão', cancel: 'Continuar lendo' });
+            const ok = await UI.confirm({ tone: 'warning', icon: 'x', title: 'Encerrar sem concluir?', message: 'As leituras feitas <b>continuam registradas</b> (as peças não cadastradas ficam em vermelho). A sessão só é encerrada, sem as observações finais.', confirm: 'Encerrar', cancel: 'Continuar lendo' });
             if (!ok) return;
             if (Reader.state.inventory) Reader.stopInventory();
             await Api.sessoes.cancelar(sessao.id);
-            UI.toast('Sessão #' + sessao.numero + ' cancelada.', 'info');
+            UI.toast('Sessão #' + sessao.numero + ' encerrada. As leituras continuam registradas.', 'info');
             Router.tab('leitura');
         };
     }
