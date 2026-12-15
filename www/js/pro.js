@@ -77,7 +77,8 @@
         kpi('/p/contatos', 'green', 'lock-open', 'Meus leads (30 dias)', st.unlocks30 || 0, pay ? (st.spent30 || 0) + ' ' + esc(App.coin()) + ' usadas' : 'desbloqueados') +
         kpi('/p/contatos', 'orange', 'handshake', 'Negócios fechados', st.hired || 0, 'marcados por você') + '</div>' +
         ((d.banners || []).length ? '<div class="stack mt-3">' + d.banners.map(App.bannerStrip).join('') + '</div>' : '') +
-        (pay ? '<div class="section-title">Custo por lead</div>' + App.costTable(co, true) + '<p class="hint mt-2">Premium: o 1º corretor tem exclusividade por 24 h.</p>' : '') +
+        (App.propsOn() ? '<button class="list-item card mt-3 pl-entry" data-go="/p/interessados"><span class="li-ic">' + ic('heart-handshake') + '</span><span class="li-tx"><b>Leads de imóveis</b><small>Pessoas interessadas em imóveis: desbloqueie com ' + esc(App.coin()) + '</small></span>' + ic('chevron-right', 'muted') + '</button>' : '') +
+        (pay ? '<div class="section-title">Custo por lead</div>' + App.costTable(co, true) + '<p class="hint mt-2">O custo acima é o do 1º corretor; o 2º e o 3º pagam menos. O 1º também pode comprar com exclusividade.</p>' : '') +
         '<div class="section-title row-between"><span>Melhores leads para você</span><button class="link-more" data-go="/p/pedidos">Ver todos' + ic('chevron-right', 'ic-sm') + '</button></div>' +
         (leads.length ? '<div class="stack">' + leads.map(leadCard).join('') + '</div>' : '<div class="card"><p class="hint center">Nenhum lead na sua região agora. Confira sua região e o raio no cadastro.</p></div>') +
         '<div class="section-title">Sua região</div><button class="list-item card" data-go="/p/cadastro"><span class="li-ic">' + ic('map-pinned') + '</span><span class="li-tx"><b>' + esc(d.region || 'Região não definida') + '</b><small>Raio de ' + d.radius_km + ' km</small></span>' + ic('chevron-right', 'muted') + '</button>';
@@ -182,7 +183,7 @@
       if (l.unlocked && l.contact) {
         var c = l.contact, un = l.unlock || {};
         h += '<div class="section-title">Contato do comprador</div><div class="card contact ok">' +
-          '<div class="lead-top">' + App.avatar(c.name, null, 46) + '<div class="flex-1"><b>' + esc(c.name) + '</b><small>Você é o ' + un.position + 'º corretor' + (c.prefers_whatsapp ? ' · prefere WhatsApp' : '') + '</small></div></div>' +
+          '<div class="lead-top">' + App.avatar(c.name, null, 46) + '<div class="flex-1"><b>' + esc(c.name) + '</b><small>Você é o ' + un.position + 'º corretor' + (c.prefers_whatsapp ? ' · prefere WhatsApp' : ' · prefere e-mail') + '</small></div></div>' +
           (c.phone ? '<div class="kv"><span>' + ic('phone', 'ic-sm') + ' Telefone</span><b>' + esc(App.phoneFmt(c.phone)) + '</b></div>' : '') +
           (c.email ? '<div class="kv"><span>' + ic('mail', 'ic-sm') + ' E-mail</span><b>' + esc(c.email) + '</b></div>' : '') +
           (un.exclusive_until ? '<div class="kv"><span>' + ic('crown', 'ic-sm') + ' Exclusivo até</span><b>' + esc(App.date(un.exclusive_until, true)) + '</b></div>' : '') +
@@ -200,8 +201,9 @@
           h += '<div class="warn-box mt-3">' + ic(l.exclusive ? 'crown' : 'lock') + '<p>' + esc(l.unlock_block || 'Este lead não pode ser desbloqueado agora.') + '</p></div>' +
             (l.exclusive ? '' : '<button class="btn btn-outline btn-block mt-2" data-go="/p/cadastro">' + ic('id-card') + ' Ver meu cadastro</button>');
         } else {
-          h += '<div class="unlock-bar">' + (pay ? '<div class="row-between"><span>Custo: <b>' + l.coin_cost + ' ' + esc(App.coin()) + '</b></span><span class="muted">Seu saldo: <b class="' + (enough ? '' : 'text-danger') + '">' + l.balance + '</b></span></div>' : '') +
-            (enough ? '<button class="btn btn-primary btn-lg btn-block mt-2" id="ld-unlock">' + ic('lock-open') + ' Desbloquear contato</button>'
+          h += '<div class="unlock-bar">' + (pay ? '<div class="row-between"><span>Custo (' + l.next_position + 'º corretor): <b>' + l.coin_cost + ' ' + esc(App.coin()) + '</b></span><span class="muted">Seu saldo: <b class="' + (enough ? '' : 'text-danger') + '">' + l.balance + '</b></span></div>' : '') +
+            (enough ? '<button class="btn btn-primary btn-lg btn-block mt-2" id="ld-unlock">' + ic('lock-open') + ' Desbloquear contato</button>' +
+              (l.exclusive_cost && l.balance >= l.exclusive_cost ? '<button class="btn btn-outline btn-block mt-2 pl-excl" id="ld-excl">' + ic('crown') + ' Comprar com exclusividade · ' + l.exclusive_cost + ' ' + esc(App.coin()) + '</button>' : '')
               : App.payOn() ? '<button class="btn btn-dark btn-lg btn-block mt-2" data-go="/p/carteira">' + ic('coins') + ' Fazer uma recarga</button>'
               : '<p class="hint center mt-2">Saldo insuficiente para desbloquear este lead.</p>') + '</div>';
         }
@@ -214,6 +216,14 @@
           message: (pay ? 'Serão debitadas ' + l.coin_cost + ' ' + App.coin() + ' do seu saldo (' + l.balance + '). ' : '') + (l.is_premium && l.next_position === 1 ? 'Lead Premium: você terá 24 h de exclusividade. ' : '') + 'O contato fica liberado para sempre.' }).then(function (ok) {
           if (!ok) return;
           App.busy(ub, App.api('/pro/leads/' + l.id + '/unlock', { method: 'POST' })).then(function (j) { App.toast(j.message || 'Contato liberado!', 'success'); draw(j.data); }).catch(function () {});
+        });
+      });
+      var xb = $('#ld-excl', view);
+      if (xb) xb.addEventListener('click', function () {
+        App.confirm({ title: 'Comprar com exclusividade?', okText: 'Comprar por ' + l.exclusive_cost,
+          message: 'Serão debitadas ' + l.exclusive_cost + ' ' + App.coin() + ' e nenhum outro corretor poderá desbloquear este lead.' }).then(function (ok) {
+          if (!ok) return;
+          App.busy(xb, App.api('/pro/leads/' + l.id + '/unlock', { method: 'POST', data: { exclusive: 1 } })).then(function (j) { App.toast(j.message || 'Contato liberado!', 'success'); draw(j.data); }).catch(function () {});
         });
       });
       var st = $('#ld-st', view);

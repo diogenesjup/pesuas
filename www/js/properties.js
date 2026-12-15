@@ -314,17 +314,16 @@
     if (!App.propsOn()) { off(App.screen({ title: 'Imóvel', back: true, noTabs: true, html: '' })); return; }
     var view = App.screen({ title: 'Imóvel', back: true, noTabs: true, plain: true, html: App.loading(),
       actions: '<button class="icon-btn" id="pd-share" aria-label="Compartilhar">' + ic('share-2') + '</button><button class="icon-btn pd-favbtn" id="pd-fav" aria-label="Favoritar">' + ic('heart') + '</button>' });
-    var P = null, phone = null, c = App.propCfg();
+    var P = null, c = App.propCfg();
     App.api('/properties/' + encodeURIComponent(p.ref)).then(function (j) { P = j.data; draw(); }).catch(function (e) { view.innerHTML = App.errorBox(e); App.paintIcons(view); });
     function spec(icon, v, one, many) { return !v ? '' : '<span class="pd-chip">' + ic(icon) + '<b>' + esc(v) + '</b> ' + esc(+v === 1 ? one : many) + '</span>'; }
     function draw() {
       var x = P, a = x.advertiser || {}, rent = x.deal === 'aluguel', ph = x.photos && x.photos.length ? x.photos : [x.cover];
-      var canTalk = !x.is_owner && x.status === 'ativo', showPhone = canTalk && c.show_phone !== false;
+      var canTalk = !x.is_owner && x.status === 'ativo';
       $('#topbar .tb-title b').textContent = x.category_name || 'Imóvel';
       $('#pd-fav').dataset.fav = x.id; $('#pd-fav').classList.toggle('on', !!x.is_favorite);
       var total = (+x.price || 0) + (+x.condo_fee || 0) + (+x.iptu || 0);
-      var qm = c.quick_messages || ['Quando posso visitar?', 'Tenho interesse, está disponível?', 'Aceita proposta?'];
-      var u = S.user || {};
+      var u = S.user || {}, mi = x.my_interest, sent = mi && !mi.can_resend;
       view.innerHTML =
         // galeria
         '<div class="pd-gal"><div class="pc-track" id="pd-track">' + ph.map(function (src, k) { return '<img src="' + esc(src) + '" alt="" data-ph="' + k + '"' + (k > 1 ? ' loading="lazy"' : '') + '>'; }).join('') + '</div>' +
@@ -353,23 +352,23 @@
         (x.lat ? '<section class="pd-sec"><h2>Localização</h2><p class="pd-addr2">' + esc([x.neighborhood, x.city && x.city + '/' + x.state].filter(Boolean).join(', ')) + '</p><div class="pd-map" id="pd-map"><span class="pd-map-tag">' + ic('expand', 'ic-sm') + ' Abrir no mapa</span></div><p class="hint mt-2">A localização é aproximada. O endereço completo é informado pelo anunciante.</p></section>' : '') +
         // anunciante + contato
         '<section class="pd-sec"><h2>Anunciante</h2><div class="pd-adv">' + (a.type === 'corretor' || !a.avatar ? App.avatar(a.name, a.avatar, 48) : '<span class="pd-adv-logo"><img src="' + esc(a.avatar) + '" alt=""></span>') + '<div class="flex-1"><b>' + esc(a.name || '') + '</b><small>' + esc(a.type === 'corretor' ? 'Corretor(a) de imóveis' : 'Anúncio da plataforma') + (a.creci ? ' · ' + esc(a.creci) : '') + '</small></div>' + ic('badge-check', 'pd-ok') + '</div>' +
-        (showPhone ? '<div class="pd-phone" id="pd-phone"><button class="btn btn-outline btn-block" id="pd-seephone">' + ic('phone') + ' Ver telefone</button></div>' : '') + '</section>' +
-        (canTalk ? '<section class="pd-sec" id="pd-msg"><h2>Enviar mensagem</h2>' +
-          '<div class="chips pd-quick">' + qm.map(function (m, k) { return '<button type="button" class="chip' + (k === 1 ? ' is-active' : '') + '" data-qm="' + esc(m) + '">' + esc(m) + '</button>'; }).join('') + '</div>' +
-          '<form id="pd-form" class="mt-3"><div class="field"><textarea class="input" name="message" rows="3" maxlength="1000">' + esc(qm[1] || qm[0] || '') + '</textarea></div>' +
+        '</section>' +
+        (canTalk ? '<section class="pd-sec" id="pd-msg">' + (sent ? sentBox(mi) :
+          '<h2>Gostou deste imóvel?</h2><p class="hint">' + (mi ? 'Você já demonstrou interesse em ' + esc(mi.created_label) + '. Pode registrar de novo.' : 'Deixe seus dados e o corretor fala com você.') + '</p>' +
+          '<form id="pd-form" class="mt-3">' +
           '<div class="field"><label>Seu nome</label><input class="input" name="name" value="' + esc(u.name || '') + '" autocomplete="name"></div>' +
-          '<div class="grid-2"><div class="field"><label>Celular</label><input class="input" name="phone" inputmode="tel" value="' + esc(App.phoneFmt(u.phone || '')) + '" placeholder="(11) 99999-9999"></div>' +
-          '<div class="field"><label>E-mail</label><input class="input" name="email" type="email" value="' + esc(u.email || '') + '"></div></div>' +
-          '<label class="consent"><input type="checkbox" name="consent"' + (S.token ? ' checked' : '') + '><span>Autorizo o envio dos meus dados ao anunciante deste imóvel.</span></label>' +
-          '<button class="btn btn-dark btn-lg btn-block mt-3" type="submit">' + ic('send') + ' Enviar mensagem</button></form></section>' : '') +
+          '<div class="field"><label>Celular (WhatsApp)</label><input class="input" name="phone" inputmode="tel" value="' + esc(App.phoneFmt(u.phone || '')) + '" placeholder="(11) 99999-9999"></div>' +
+          '<div class="field"><label>E-mail <small class="muted">(opcional)</small></label><input class="input" name="email" type="email" value="' + esc(u.email || '') + '"></div>' +
+          '<label class="consent"><input type="checkbox" name="consent" checked><span>Autorizo o envio dos meus dados aos corretores deste imóvel.</span></label>' +
+          '<button class="btn btn-primary btn-lg btn-block mt-3" type="submit">' + ic(S.token ? 'message-square' : 'heart') + (S.token ? ' Falar com o corretor' : ' Tenho interesse') + '</button>' +
+          (S.token ? '' : '<p class="hint center mt-2">' + ic('lock', 'ic-sm') + ' Em seguida você entra ou cria sua conta e volta para este imóvel.</p>') +
+          '</form>') + '</section>' : '') +
         '<p class="pd-safe">' + ic('shield-check', 'ic-sm') + ' Nunca faça pagamentos antecipados para reservar ou visitar um imóvel.</p>' +
         ((x.similar || []).length ? '<section class="pd-sec"><h2>Imóveis parecidos</h2><div class="h-scroller px-sim" id="pd-sim">' + x.similar.map(function (s) { return App.propCard(s, true); }).join('') + '</div></section>' : '') +
         '</div>' +
         // barra fixa
         (x.is_owner ? '<div class="pd-bar"><button class="btn btn-dark btn-lg flex-1" data-go="/p/imovel/' + x.id + '">' + ic('pencil') + ' Editar meu anúncio</button></div>'
-          : canTalk ? '<div class="pd-bar">' + (showPhone ? '<button class="btn btn-outline pd-bic" id="pb-call" aria-label="Ligar">' + ic('phone') + '</button>' : '') +
-            '<button class="btn btn-outline btn-lg flex-1" id="pb-msg">' + ic('message-square') + ' Mensagem</button>' +
-            (showPhone ? '<button class="btn btn-success btn-lg flex-1" id="pb-wa">' + ic('message-circle') + ' WhatsApp</button>' : '') + '</div>' : '');
+          : canTalk ? '<div class="pd-bar"><button class="btn ' + (sent ? 'btn-outline' : 'btn-primary') + ' btn-lg flex-1" id="pb-msg">' + ic(sent ? 'check' : 'heart') + (sent ? ' Interesse registrado' : ' Tenho interesse') + '</button></div>' : '');
       document.body.classList.add('pd-on');
       App.paintIcons(view);
       bind();
@@ -393,50 +392,40 @@
         L.circle([x.lat, x.lng], { radius: 260, color: '#1577B6', weight: 1.5, fillOpacity: .12 }).addTo(m);
         el.addEventListener('click', function () { App.openExternal('https://www.openstreetmap.org/?mlat=' + x.lat + '&mlon=' + x.lng + '#map=16/' + x.lat + '/' + x.lng); });
       }).catch(function () { var el = $('#pd-map', view); if (el) el.remove(); });
-      // mensagem rápida
+      // interesse
       var f = $('#pd-form', view);
-      $$('[data-qm]', view).forEach(function (b) { b.addEventListener('click', function () { f.message.value = b.dataset.qm; $$('[data-qm]', view).forEach(function (o) { o.classList.toggle('is-active', o === b); }); }); });
       if (f) {
         f.phone.addEventListener('input', function () { f.phone.value = App.phoneFmt(App.digits(f.phone.value).slice(0, 11)); });
         f.addEventListener('submit', function (e) { e.preventDefault(); send(f); });
       }
-      var seeP = $('#pd-seephone', view); if (seeP) seeP.addEventListener('click', function () { reveal(seeP).catch(function () {}); });
-      var call = $('#pb-call', view), wa = $('#pb-wa', view), msg = $('#pb-msg', view);
-      if (call) call.addEventListener('click', function () { reveal(call).then(function (t) { App.openExternal(t.tel); }).catch(function () {}); });
-      if (wa) wa.addEventListener('click', function () { reveal(wa).then(function (t) { App.openExternal(t.whatsapp); }).catch(function () {}); });
+      var msg = $('#pb-msg', view);
       if (msg) msg.addEventListener('click', function () {
         var sec = $('#pd-msg', view); if (!sec) return;
         window.scrollTo({ top: sec.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' });
-        setTimeout(function () { try { f.message.focus({ preventScroll: true }); } catch (x2) {} }, 450);
+        var ff = $('#pd-form', view); if (ff) setTimeout(function () { try { (ff.name.value ? ff.phone : ff.name).focus({ preventScroll: true }); } catch (x2) {} }, 450);
       });
     }
-    /** "Ver telefone": pede ao servidor (conta a visualização) e mostra Ligar / WhatsApp */
-    function reveal(btn) {
-      if (phone) return Promise.resolve(phone);
-      if (c.contact_requires_login && !S.token) { App.toast('Entre na sua conta para ver o telefone.'); App.requireLogin(App.current.path, false); return Promise.reject(new Error('login')); }
-      return App.busy(btn, App.api('/properties/' + P.id + '/phone', { method: 'POST' })).then(function (j) {
-        phone = j.data;
-        var box = $('#pd-phone', view);
-        if (box) {
-          box.innerHTML = '<div class="pd-phone-on"><span>' + ic('phone') + '<b>' + esc(phone.phone_label) + '</b></span><div class="grid-2 mt-2"><button class="btn btn-outline" data-external="' + esc(phone.tel) + '">' + ic('phone-call') + ' Ligar</button>' +
-            '<button class="btn btn-success" data-external="' + esc(phone.whatsapp) + '">' + ic('message-circle') + ' WhatsApp</button></div></div>';
-          App.paintIcons(box);
-        }
-        return phone;
-      });
+    function sentBox(it) {
+      return '<div class="success-box big">' + ic('circle-check') + '<div><b>Interesse registrado!</b><small>Em breve o corretor irá entrar em contato com você.</small>' +
+        (it && it.created_label ? '<small class="mt-2">Enviado em ' + esc(it.created_label) + '. Você poderá reenviar a partir de ' + esc(it.resend_label) + '.</small>' : '') + '</div></div>';
     }
     function send(f) {
-      var c2 = App.propCfg();
-      if (c2.contact_requires_login && !S.token) { App.toast('Entre na sua conta para falar com o anunciante.'); App.requireLogin(App.current.path, false); return; }
       if (!f.name.value.trim()) { App.toast('Informe seu nome.', 'error'); f.name.focus(); return; }
-      if (!App.digits(f.phone.value) && !f.email.value.trim()) { App.toast('Informe seu celular ou e-mail.', 'error'); return; }
-      if (!f.consent.checked) { App.toast('Autorize o envio dos seus dados ao anunciante.', 'error'); return; }
-      var m = f.message.value.trim(), intent = /visit/i.test(m) ? 'visita' : /proposta/i.test(m) ? 'proposta' : /financ/i.test(m) ? 'financiamento' : 'informacoes';
-      if (!(c2.intents || {})[intent]) intent = Object.keys(c2.intents || { informacoes: 1 })[0];
-      var data = { intent: intent, best_time: Object.keys(c2.best_times || { qualquer: 1 })[0], name: f.name.value.trim(), phone: App.digits(f.phone.value), email: f.email.value.trim(), message: m, consent: true };
+      var ph = App.digits(f.phone.value);
+      if (ph.length < 10 && !f.email.value.trim()) { App.toast('Informe seu celular ou e-mail.', 'error'); f.phone.focus(); return; }
+      if (!f.consent.checked) { App.toast('Autorize o envio dos seus dados.', 'error'); return; }
+      var data = { intent: 'informacoes', name: f.name.value.trim(), phone: ph, email: f.email.value.trim(), consent: true, source: 'imovel' };
+      if (!S.token) {
+        // visitante: guarda o interesse, entra/cria a conta e volta para este imóvel (o servidor registra junto com o login)
+        App.LS.set('pending_interest', Object.assign({ property_id: P.id, ts: Date.now() }, data));
+        App.requireLogin(App.current.path, false);
+        return;
+      }
       App.busy($('button[type=submit]', f), App.api('/properties/' + P.id + '/contact', { method: 'POST', data: data })).then(function (j) {
-        $('#pd-msg', view).innerHTML = '<h2>Enviar mensagem</h2><div class="success-box">' + ic('circle-check') + '<div><b>Mensagem enviada</b><small>' + esc(j.message || 'O anunciante vai falar com você em breve.') + '</small></div></div>';
+        $('#pd-msg', view).innerHTML = sentBox(j.interest);
+        var b = $('#pb-msg', view); if (b) { b.classList.remove('btn-primary'); b.classList.add('btn-outline'); b.innerHTML = ic('check') + ' Interesse registrado'; }
         App.paintIcons(view);
+        App.toast(j.message || 'Interesse registrado!', 'success');
       }).catch(function () {});
     }
     window.addEventListener('hashchange', function once() { document.body.classList.remove('pd-on'); window.removeEventListener('hashchange', once); });
@@ -523,7 +512,7 @@
           '<div class="chips scroll-x mt-3"><button class="chip' + (!st ? ' is-active' : '') + '" data-f="">Todos</button>' + Object.keys(statuses).map(function (k) {
             return '<button class="chip' + (st === k ? ' is-active' : '') + '" data-f="' + k + '">' + esc(statuses[k][0]) + '</button>';
           }).join('') + '</div>' +
-          '<button class="list-item card mt-3" data-go="/p/interessados"><span class="li-ic">' + ic('users') + '</span><span class="li-tx"><b>Interessados nos meus imóveis</b><small>Pedidos de visita, informações e propostas</small></span>' + ic('chevron-right', 'muted') + '</button>';
+          '<button class="list-item card mt-3" data-go="/p/interessados"><span class="li-ic">' + ic('heart-handshake') + '</span><span class="li-tx"><b>Leads de imóveis</b><small>Interessados nos seus anúncios e nos da plataforma</small></span>' + ic('chevron-right', 'muted') + '</button>';
         var box = $('#mi-list', view);
         box.innerHTML = j.data.length ? '<div class="stack mt-3">' + j.data.map(function (x) {
           return '<button class="mi-card" data-id="' + x.id + '"><img src="' + esc(x.cover) + '" alt=""><span class="mi-tx"><span class="row-between">' + App.statusPill(x.status_label, x.status_tone) + '<small class="muted">' + esc(x.code) + '</small></span>' +
@@ -662,35 +651,67 @@
     }
   });
 
-  /* interessados */
+  /* leads de imóveis: interessados nos meus imóveis e nos imóveis da plataforma (embaçados até desbloquear) */
   App.route('/p/interessados', function (p, q) {
     if (!proGuard()) return;
-    var st = '';
-    var view = App.screen({ title: 'Interessados', back: true, noTabs: true, html: '<div id="it-f"></div><div id="it-l">' + App.loading() + '</div>' });
+    var scope = q.aba === 'plataforma' ? 'plataforma' : 'meus';
+    var view = App.screen({ title: 'Leads de imóveis', back: true, noTabs: true, html: '<div id="it-f"></div><div id="it-l">' + App.loading() + '</div>' });
     if (!App.propsOn()) { off(view); return; }
+    var COIN = App.coin ? App.coin() : 'moedas';
+    function card(c) {
+      var pr = c.property || {}, tags = '';
+      if (c.lead_location) tags += '<span class="pl-tag">' + ic('map-pin', 'ic-sm') + ' Mora em ' + esc(c.lead_location) + '</span>';
+      if (c.class_label) tags += App.statusPill('Lead ' + c.class_label.toLowerCase(), c.class_tone);
+      tags += '<span class="pl-tag">' + ic(c.source === 'match' ? 'heart' : 'mouse-pointer-click', 'ic-sm') + ' ' + esc(c.source_label) + '</span><span class="pl-tag">' + ic('clock', 'ic-sm') + ' ' + esc(App.ago(c.created_at)) + '</span>';
+      var head = '<div class="pl-top"><span class="pl-ph">' + (pr.photo ? '<img src="' + esc(pr.photo) + '" alt="">' : ic('house')) + '</span><div class="pl-head">' +
+        '<span class="pl-kicker">' + ic('sparkles', 'ic-sm') + ' ' + (pr.platform ? 'Lead de imóvel da plataforma' : 'Um lead se interessou pelo seu imóvel') + '</span>' +
+        '<b class="pl-prop">' + esc(pr.code + ' · ' + pr.title) + '</b><small class="pl-sub">' + esc(pr.location + ' · ' + pr.price_label) + '</small></div></div>' +
+        '<div class="pl-tags">' + tags + '</div>';
+      if (c.unlocked) {
+        var ct = c.contact || {}, sts = window.__plSts || {};
+        return '<div class="pl-card is-open">' + head +
+          '<div class="pl-person">' + App.avatar(ct.name, null, 40) + '<div class="flex-1"><b>' + esc(ct.name) + '</b><small>' + esc([ct.phone_label, ct.email].filter(Boolean).join(' · ')) + '</small></div>' +
+          App.statusPill(c.unlock.is_exclusive ? 'Exclusivo' : c.unlock.position + 'º corretor', 'success') + '</div>' +
+          (ct.message ? '<p class="pl-msg">' + esc(ct.message) + '</p>' : '') +
+          '<div class="pc-actions">' + (ct.whatsapp ? '<button class="btn btn-success" data-external="' + esc(ct.whatsapp) + '">' + ic('message-circle') + ' WhatsApp</button><button class="btn btn-outline" data-external="tel:+55' + esc(ct.phone) + '">' + ic('phone') + ' Ligar</button>' : '') +
+          (ct.email ? '<button class="btn btn-outline" data-external="mailto:' + esc(ct.email) + '">' + ic('mail') + '</button>' : '') + '</div>' +
+          '<select class="input mt-3" data-cs="' + c.id + '">' + Object.keys(sts).map(function (k) { return '<option value="' + k + '"' + (c.unlock.status === k ? ' selected' : '') + '>' + esc(sts[k]) + '</option>'; }).join('') + '</select></div>';
+      }
+      var slots = '';
+      for (var i = 1; i <= c.max_unlocks; i++) slots += '<i class="' + (i <= c.unlock_count ? 'is-used' : '') + '"></i>';
+      return '<div class="pl-card ' + (c.sold_out ? 'is-gone' : 'is-locked') + '">' + head +
+        '<div class="pl-blur"><div class="pl-blur-rows" aria-hidden="true"><div><span class="pl-av">?</span><b>' + esc(c.name_blur) + '</b></div><div>' + ic('phone', 'ic-sm') + ' ' + esc(c.phone_blur || '(••) •••••-••••') + '</div><div>' + ic('mail', 'ic-sm') + ' ' + esc(c.email_blur || '•••••@•••••') + '</div></div>' +
+        '<div class="pl-lock"><span>' + ic('lock') + '</span>' + (c.sold_out ? 'Lead esgotado' : 'Desbloqueie para ver nome e contatos') + '</div></div>' +
+        '<div class="pl-slots">' + slots + '<span>' + (c.sold_out ? 'Sem vagas' : c.max_unlocks > 1 ? c.slots_left + ' de ' + c.max_unlocks + ' vagas · você seria o ' + c.next_position + 'º' : 'Só você recebe este lead') + '</span></div>' +
+        (c.sold_out ? '' : '<div class="pl-buy"><button class="btn btn-primary btn-lg btn-block" data-ul="' + c.id + '" data-cost="' + c.cost + '" data-pos="' + c.next_position + '">' + ic('unlock') + ' Desbloquear por ' + c.cost + ' ' + esc(COIN) + '</button>' +
+          (c.exclusive_cost ? '<button class="btn btn-outline btn-block pl-excl" data-ul="' + c.id + '" data-ex="1" data-cost="' + c.exclusive_cost + '">' + ic('crown') + ' Comprar com exclusividade · ' + c.exclusive_cost + '</button>' : '') + '</div>') +
+        '</div>';
+    }
     function load() {
-      App.api('/pro/property-contacts', { data: { property_id: q.imovel || '', status: st } }).then(function (j) {
-        var sts = j.statuses || {};
-        $('#it-f', view).innerHTML = '<div class="chips scroll-x mb-3"><button class="chip' + (!st ? ' is-active' : '') + '" data-f="">Todos</button>' + Object.keys(sts).map(function (k) {
-          return '<button class="chip' + (st === k ? ' is-active' : '') + '" data-f="' + k + '">' + esc(sts[k][0]) + '</button>';
-        }).join('') + '</div>';
-        $('#it-l', view).innerHTML = j.data.length ? '<div class="stack">' + j.data.map(function (c) {
-          return '<div class="card it-card"><div class="row-between"><b>' + esc(c.name) + '</b>' + App.statusPill(c.status_label, c.status_tone) + '</div>' +
-            '<small class="muted d-block">' + esc(c.code + ' · ' + c.title) + '</small>' +
-            '<div class="kv"><span>' + ic('target', 'ic-sm') + ' Deseja</span><b>' + esc(c.intent_label) + '</b></div>' +
-            (c.best_time ? '<div class="kv"><span>' + ic('clock', 'ic-sm') + ' Horário</span><b>' + esc(c.best_time) + '</b></div>' : '') +
-            (c.phone_label ? '<div class="kv"><span>' + ic('phone', 'ic-sm') + ' Celular</span><b>' + esc(c.phone_label) + '</b></div>' : '') +
-            (c.email ? '<div class="kv"><span>' + ic('mail', 'ic-sm') + ' E-mail</span><b>' + esc(c.email) + '</b></div>' : '') +
-            (c.message ? '<div class="kv col"><span>Mensagem</span><p>' + esc(c.message) + '</p></div>' : '') +
-            '<small class="muted">' + esc(App.ago(c.created_at)) + '</small>' +
-            '<div class="pc-actions mt-3">' + (c.whatsapp ? '<button class="btn btn-success" data-external="' + esc(c.whatsapp) + '">' + ic('message-circle') + ' WhatsApp</button>' : '') +
-            (c.phone ? '<button class="btn btn-outline" data-external="tel:+55' + esc(c.phone) + '">' + ic('phone') + ' Ligar</button>' : '') +
-            (c.email ? '<button class="btn btn-outline" data-external="mailto:' + esc(c.email) + '">' + ic('mail') + '</button>' : '') + '</div>' +
-            '<select class="input mt-3" data-cs="' + c.id + '">' + Object.keys(sts).map(function (k) { return '<option value="' + k + '"' + (c.status === k ? ' selected' : '') + '>' + esc(sts[k][0]) + '</option>'; }).join('') + '</select></div>';
-        }).join('') + '</div>' : App.empty('users', 'Nenhum interessado ainda', 'Quando alguém pedir visita ou informações de um anúncio seu, aparece aqui.');
+      App.api('/pro/property-contacts', { data: { scope: scope, property_id: q.imovel || '' } }).then(function (j) {
+        var n = j.counts || {};
+        window.__plSts = j.statuses || {};
+        $('#it-f', view).innerHTML = '<div class="pl-bal">' + ic('coins') + '<span><b>' + (j.balance || 0) + '</b> ' + esc(COIN) + '</span><button class="btn btn-outline btn-sm" data-go="/p/carteira">Comprar</button></div>' +
+          '<div class="seg mb-3" id="pl-seg"><button data-s="meus" class="' + (scope === 'meus' ? 'is-active' : '') + '">' + ic('house') + ' Meus imóveis' + (n.meus ? ' <em class="pill pill-danger">' + n.meus + '</em>' : '') + '</button>' +
+          '<button data-s="plataforma" class="' + (scope === 'plataforma' ? 'is-active' : '') + '">' + ic('building-2') + ' Plataforma' + (n.plataforma ? ' <em class="pill pill-danger">' + n.plataforma + '</em>' : '') + '</button></div>' +
+          '<p class="hint mb-3">O 1º corretor a desbloquear paga mais; o 3º, menos. O 1º também pode comprar com exclusividade.</p>';
+        $('#it-l', view).innerHTML = j.data.length ? '<div class="stack">' + j.data.map(card).join('') + '</div>'
+          : App.empty('heart-handshake', scope === 'plataforma' ? 'Nenhum lead de imóvel da plataforma agora' : 'Nenhum interessado nos seus imóveis ainda', scope === 'plataforma' ? 'Quando alguém se interessar por um imóvel da equipe, o lead aparece aqui para até 3 corretores.' : 'Quando alguém se interessar por um anúncio seu, você recebe um aviso.');
         App.paintIcons(view);
-        $$('[data-f]', view).forEach(function (b) { b.addEventListener('click', function () { st = b.dataset.f; load(); }); });
-        $$('[data-cs]', view).forEach(function (s) { s.addEventListener('change', function () { App.api('/pro/property-contacts/' + s.dataset.cs, { method: 'PUT', data: { status: s.value } }).then(function (j) { App.toast(j.message || 'Atualizado.', 'success'); }).catch(function () {}); }); });
+        $$('#pl-seg button', view).forEach(function (b) { b.addEventListener('click', function () { scope = b.dataset.s; q.imovel = ''; load(); }); });
+        $$('[data-cs]', view).forEach(function (s) { s.addEventListener('change', function () { App.api('/pro/property-contacts/' + s.dataset.cs, { method: 'PUT', data: { status: s.value } }).then(function (r) { App.toast(r.message || 'Atualizado.', 'success'); }).catch(function () {}); }); });
+        $$('[data-ul]', view).forEach(function (b) {
+          b.addEventListener('click', function () {
+            var ex = b.dataset.ex === '1';
+            App.confirm(ex ? { title: 'Comprar com exclusividade?', message: 'Você paga ' + b.dataset.cost + ' ' + COIN + ' e nenhum outro corretor poderá desbloquear este lead.', okText: 'Comprar exclusivo' }
+              : { title: 'Desbloquear este lead?', message: 'Você será o ' + b.dataset.pos + 'º corretor e paga ' + b.dataset.cost + ' ' + COIN + '. O nome e os contatos aparecem na hora.', okText: 'Desbloquear' }).then(function (ok) {
+              if (!ok) return;
+              App.busy(b, App.api('/pro/property-contacts/' + b.dataset.ul + '/unlock', { method: 'POST', data: { exclusive: ex ? 1 : 0 } })).then(function (r) {
+                App.toast(r.message, 'success'); if (App.refreshBalance) App.refreshBalance(); load();
+              }).catch(function () {});
+            });
+          });
+        });
       }).catch(function (e) { $('#it-l', view).innerHTML = App.errorBox(e); App.paintIcons(view); });
     }
     load();

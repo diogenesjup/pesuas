@@ -37,7 +37,10 @@
     var logo = App.logoImg('auth-logo');
     var next = App.LS.get('after_login', null);
     var pf = App.LS.get('sim_prefill', null);
-    var lead = next === '/minhas-simulacoes' && pf
+    var pint = App.LS.get('pending_interest', null);
+    var lead = pint
+      ? '<div class="auth-note">' + ic('heart-handshake') + '<span>Falta só entrar ou criar sua conta grátis. Seu interesse no imóvel é registrado logo em seguida e você volta para ele.</span></div>'
+      : next === '/minhas-simulacoes' && pf
       ? '<div class="auth-note">' + ic('calculator') + '<span>Falta só confirmar seu e-mail ou celular. A simulação fica salva na sua conta.</span></div>'
       : next === 'send-request'
       ? '<div class="auth-note">' + ic('send') + '<span>Falta só entrar ou criar sua conta grátis. Seu pedido é enviado logo em seguida.</span></div>'
@@ -62,6 +65,14 @@
     var form = $('#au-form', view), cur = tabs[0] ? tabs[0][0] : 'email';
     // veio do simulador: dados já preenchidos
     if (pf) { if (pf.email) form.email.value = pf.email; if (pf.phone) form.phone.value = App.phoneFmt(pf.phone); }
+    // veio do "Tenho interesse" (imóvel ou Match): usa o celular/e-mail que a pessoa já digitou
+    if (pint) { if (pint.phone && !form.phone.value) form.phone.value = App.phoneFmt(pint.phone); if (pint.email && !form.email.value) form.email.value = pint.email; }
+    // veio do pedido: entra com o WhatsApp/e-mail que a pessoa acabou de informar
+    var pr = next === 'send-request' && App.pendingRequest ? App.pendingRequest() : null;
+    if (pr && pr.body) {
+      if (pr.body.contact_phone && !form.phone.value) form.phone.value = App.phoneFmt(pr.body.contact_phone);
+      if (pr.body.contact_email && !form.email.value) form.email.value = pr.body.contact_email;
+    }
     form.phone.addEventListener('input', function () { form.phone.value = App.phoneFmt(App.digits(form.phone.value).slice(0, 11)); });
     $$('#au-tabs button', view).forEach(function (b) {
       b.addEventListener('click', function (e) {
@@ -150,7 +161,7 @@
       '<button class="icon-btn auth-back" data-back aria-label="Voltar">' + ic('chevron-left') + '</button>' +
       '<div class="auth-top"><span class="auth-ic">' + ic('user-plus') + '</span><h2>Falta pouco!</h2><p>É sua primeira vez por aqui. Conte quem é você.</p></div>' +
       '<div class="auth-card"><form id="rg-form">' +
-      '<div class="field"><label>Seu nome completo</label><input class="input input-lg" name="name" autocomplete="name" required value="' + esc((App.LS.get('sim_prefill', {}) || {}).name || '') + '"></div>' +
+      '<div class="field"><label>Seu nome completo</label><input class="input input-lg" name="name" autocomplete="name" required value="' + esc((App.LS.get('sim_prefill', {}) || {}).name || (App.LS.get('pending_interest', {}) || {}).name || '') + '"></div>' +
       '<label class="label-s">Como você quer começar?</label>' +
       '<div class="choice-grid">' +
       '<label class="choice"><input type="radio" name="type" value="client" checked><span>' + ic('user-round') + '<b>Quero comprar um imóvel</b><small>Receber contato de corretores</small></span></label>' +

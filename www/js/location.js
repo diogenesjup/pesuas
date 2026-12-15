@@ -35,13 +35,16 @@
       $$('[data-loc-label]').forEach(function (el) { el.textContent = l ? App.loc.short(l) : 'Escolher localização'; });
       if (!silent) document.dispatchEvent(new CustomEvent('ghl:loc', { detail: l }));
     },
-    short: function (l) { return l ? (l.label || [l.city, l.state].filter(Boolean).join('/') || 'Minha localização') : ''; }
+    short: function (l) { return l ? ((l.label === 'Minha localização atual' ? 'Meu local' : l.label) || [l.city, l.state].filter(Boolean).join('/') || 'Meu local') : ''; }
   };
   /** Dados extras enviados no login/cadastro: localização escolhida antes de entrar e simulações feitas como visitante */
   App.authExtras = function () {
     var out = {}, l = App.LS.get('loc', null), t = App.LS.get('sim_claims', []) || [];
     if (l && (l.lat || l.city)) out.location = { label: l.label, city: l.city, state: l.state, lat: l.lat, lng: l.lng };
     if (t.length) out.sim_claim = t;
+    // interesse num imóvel feito antes de entrar: o servidor registra junto com o login
+    var pi = App.LS.get('pending_interest', null);
+    if (pi && pi.property_id && (!pi.ts || Date.now() - pi.ts < 1800000)) out.interest = pi;
     return out;
   };
 
@@ -59,7 +62,7 @@
     return App.gps().then(function (pt) {
       return App.api('/geo/search', { data: { q: pt.lat.toFixed(5) + ',' + pt.lng.toFixed(5) }, silent: true })
         .then(function (j) { var sp = App.splitPlace(j.data.label); return { label: j.data.label, city: sp.city, state: sp.state, lat: pt.lat, lng: pt.lng }; })
-        .catch(function () { return { label: 'Minha localização atual', city: '', state: '', lat: pt.lat, lng: pt.lng }; });
+        .catch(function () { return { label: 'Meu local', city: '', state: '', lat: pt.lat, lng: pt.lng }; });
     });
   };
 

@@ -57,7 +57,8 @@
       }).join('') + '</div></section>';
     }
     var near = h.nearby, me = App.loc.get();
-    if (App.propsOn && App.propsOn()) {
+    // some junto com "Mostrar imóveis na página inicial" (h.properties vem null)
+    if (App.propsOn && App.propsOn() && h.properties) {
       if (near && (near.items || []).length) {
         out += '<section class="h-sec"><div class="h-head"><div><h2>' + esc(near.title || 'Perto de você') + '</h2><p>A até ' + (near.radius_km || 30) + ' km de ' + esc(App.loc.short(me) || 'você') + '.</p></div>' +
           '<button class="link-btn" data-go="/perto-de-mim">Ver no mapa ' + ic('arrow-right', 'ic-sm') + '</button></div>' +
@@ -78,6 +79,9 @@
       out += '<section class="h-sec">' + sectionHead(why.title || 'Por que escolher', '') + '<div class="why-grid">' + why.items.map(function (w) {
         return '<div class="why"><span class="why-ic">' + ic(w.icon || 'check') + '</span><b>' + esc(w.title) + '</b><small>' + esc(w.text) + '</small></div>';
       }).join('') + '</div></section>';
+    }
+    if (App.propsOn && App.propsOn()) {
+      out += '<section class="h-sec"><button class="mt-card" data-go="/match"><span class="mt-card-ic">' + ic('heart') + '</span><span class="hp-tx"><b>Encontre seu Match</b><small>Deslize, curta os imóveis que combinam com você e o corretor te chama.</small></span><span class="mt-card-go">Começar ' + ic('arrow-right', 'ic-sm') + '</span></button></section>';
     }
     var st = h.steps || {};
     if ((st.items || []).length) {
@@ -101,9 +105,11 @@
       '<section class="h-hero"><h1>' + esc(hero.title || hero.hero_title || 'Compradores de imóveis qualificados para corretores') + '</h1>' +
       ((hero.subtitle || hero.hero_subtitle) ? '<p class="h-lead">' + esc(hero.subtitle || hero.hero_subtitle) + '</p>' : '') +
       '<div class="h-trust"><span>' + ic('shield-check') + 'Corretores com CRECI conferido</span><span>' + ic('users') + 'Até ' + App.maxBrokers() + ' corretores</span><span>' + ic('badge-dollar-sign') + 'Grátis para quem compra</span></div>' +
-      '<div class="stack mt-3"><button class="btn btn-primary btn-lg btn-block" data-go="/c/pedir">' + ic('house') + ' ' + esc(hero.cta_client || 'Quero comprar um imóvel') + '</button>' +
-      (App.propsOn && App.propsOn() ? '<button class="btn btn-outline btn-lg btn-block" data-go="/imoveis">' + ic('search') + ' Ver imóveis anunciados</button>' : '') +
-      '<button class="btn btn-outline btn-lg btn-block" data-go="/seja-corretor">' + ic('briefcase') + ' ' + esc(hero.cta_broker || 'Sou corretor') + '</button></div></section>' +
+      '<div class="hp-list">' +
+      '<button class="hp-card is-client" data-go="/c/pedir"><span class="hp-ic">' + ic('house-plus') + '</span><span class="hp-tx"><b>Sou cliente</b><small>Quero comprar um imóvel e falar com até ' + App.maxBrokers() + ' corretores. Grátis.</small></span><span class="hp-go">' + ic('arrow-right') + '</span></button>' +
+      '<button class="hp-card is-broker" data-go="/seja-corretor"><span class="hp-ic">' + ic('briefcase') + '</span><span class="hp-tx"><b>Sou corretor</b><small>Quero receber leads qualificados na minha região.</small></span><span class="hp-go">' + ic('arrow-right') + '</span></button>' +
+      '</div>' +
+      '</section>' +
       '<div id="h-body">' + (homeData ? homeSections(homeData) : '<div class="h-sec">' + App.loading() + '</div>') + '</div>'
     });
     function bindBody() { App.paintIcons($('#h-body', view)); carousel($('#h-car', view)); if (App.bindPropCards) App.bindPropCards($('#h-body', view)); }
@@ -150,22 +156,27 @@
     var o, steps = [], i = 0, type = null;
     var d = { category_id: q.tipo ? +q.tipo : '', answers: {}, purpose: '', bedrooms: '', parking: '', area_m2: '', price_min: '', price_max: '', cep: '', state: '', city: '', neighborhood: '',
       payment_method: '', down_payment: '', finance_status: '', credit_letter: '', timeline: '', intent: '', description: '', prefers_whatsapp: true, max_contacts: 0, active_days: 0, consent: false,
-      buyer_city: '', buyer_state: '', buyer_lat: null, buyer_lng: null };
+      buyer_city: '', buyer_state: '', buyer_lat: null, buyer_lng: null, contact_phone: '', contact_email: '', depends_on_sale: false, sale_stage: '' };
     var draft = !editId && App.LS.get('request_draft', null);
     var resume = 0;
     if (draft && draft.d && Date.now() - (draft.at || 0) < 24 * 3600 * 1000 && (!q.tipo || String(draft.d.category_id) === String(q.tipo))) {
       d = Object.assign(d, draft.d); d.answers = d.answers || {}; d.consent = false; resume = draft.i || 0;
     }
+    // contato do pedido: conta > request_contact do /me (último pedido) > último contato usado neste aparelho
+    function fillContact(c) { if (!c) return; if (!d.contact_phone && c.phone) d.contact_phone = App.digits(c.phone).replace(/^55(?=\d{10,11}$)/, ''); if (!d.contact_email && c.email) d.contact_email = c.email; }
+    if (!editId) { fillContact(S.user); fillContact(App.LS.get('contact', null)); }
 
     var jobs = [App.leadOptions()];
     if (editId) jobs.push(App.api('/requests/' + editId));
+    else if (S.token && (!d.contact_phone || !d.contact_email)) jobs.push(App.api('/me', { silent: true }).then(function (j) { fillContact(j.data && j.data.request_contact); }, function () {}));
     Promise.all(jobs).then(function (r) {
       o = r[0];
       var mb = App.maxBrokers();
       var co = o.contact_options || (S.config && S.config.contact_options) || { max_brokers: mb, default_brokers: mb, days: [15, 30, 60, 90], default_days: 60 };
       o.co = co;
-      if (!d.max_contacts || d.max_contacts > co.max_brokers) d.max_contacts = co.default_brokers || co.max_brokers;
-      if (!d.active_days || (co.days || []).indexOf(+d.active_days) < 0) d.active_days = co.default_days || (co.days || [])[0];
+      // sempre até o máximo de corretores do admin, pelo prazo padrão (o cliente não escolhe mais)
+      d.max_contacts = co.max_brokers || co.default_brokers;
+      d.active_days = co.default_days || (co.days || [])[0];
       if (editId) {
         var x = r[1].data;
         if (!x.can_edit) { App.toast('Este pedido não pode mais ser editado. Use "Solicitar correção".', 'error'); App.go('/c/pedido/' + editId, true); return; }
@@ -198,8 +209,12 @@
       if (o.fields.purpose) steps.push({ k: 'field', f: 'purpose' });
       if (!type || type.ask_rooms !== false) steps.push({ k: 'rooms' });
       steps.push({ k: 'where' }, { k: 'home' }, { k: 'price' });
-      FIELD_STEPS.forEach(function (f) { if (o.fields[f]) steps.push({ k: 'field', f: f }); });
-      steps.push({ k: 'notes' }, { k: 'reach' }, { k: 'review' });
+      FIELD_STEPS.forEach(function (f) {
+        if (o.fields[f]) steps.push({ k: 'field', f: f });
+        // "Depende da venda de outro imóvel?" logo depois da entrada (servidor antigo não manda sale_stages)
+        if (f === 'down_payment' && (o.sale_stages || []).length) steps.push({ k: 'sale' });
+      });
+      steps.push({ k: 'notes' }, { k: 'contact' }, { k: 'review' }); // 14/12/2026: etapa 'reach' (corretores/dias) removida
     }
     function saveDraft() { if (!editId) App.LS.set('request_draft', { d: d, i: i, at: Date.now() }); }
     function progress() {
@@ -272,8 +287,20 @@
           '<div class="field"><label>A partir de <small class="muted">(opcional)</small></label><div class="px-money"><span>R$</span><input class="input" name="price_min" inputmode="numeric" placeholder="400.000" value="' + esc(d.price_min) + '"></div></div>' + nav();
       } else if (st.k === 'notes') {
         h += '<h2 class="q-title">Algo mais que o corretor deve saber?</h2>' +
-          '<div class="field"><label>Observações <small class="muted">(opcional)</small></label><textarea class="input" name="description" rows="4" maxlength="2000" placeholder="Ex.: perto do metrô, aceito imóvel para reformar">' + esc(d.description) + '</textarea></div>' +
-          '<label class="toggle mt-2"><input type="checkbox" name="prefers_whatsapp"' + (d.prefers_whatsapp ? ' checked' : '') + '><span></span><b>Prefiro contato por WhatsApp</b></label>' + nav();
+          '<div class="field"><label>Observações <small class="muted">(opcional)</small></label><textarea class="input" name="description" rows="4" maxlength="2000" placeholder="Ex.: perto do metrô, aceito imóvel para reformar">' + esc(d.description) + '</textarea></div>' + nav();
+      } else if (st.k === 'sale') {
+        h += '<h2 class="q-title">Depende da venda de outro imóvel?</h2><p class="muted mb-3">Marque se você precisa vender um imóvel seu para fazer esta compra.</p>' +
+          opt('dep', '1', 'Sim, depende da venda de outro imóvel', !!d.depends_on_sale, true) +
+          '<div class="sale-box" id="sale-box"' + (d.depends_on_sale ? '' : ' hidden') + '><p class="sale-lbl">Em que pé está a venda do seu imóvel?</p>' +
+          o.sale_stages.map(function (x) {
+            return '<label class="sale-opt"><input type="radio" name="sst" value="' + esc(x.value) + '"' + (d.sale_stage === x.value ? ' checked' : '') + '>' + ic(x.icon) + '<span><b>' + esc(x.label) + '</b><small>' + esc(x.hint) + '</small></span></label>';
+          }).join('') +
+          '<p class="sale-note">' + ic('info', 'ic-sm') + ' Esta informação ajuda os corretores a entenderem a urgência da sua situação.</p></div>' + nav();
+      } else if (st.k === 'contact') {
+        h += '<h2 class="q-title">Como os corretores falam com você?</h2><p class="muted mb-3">Seu contato só vai para os corretores que receberem o pedido.</p>' +
+          '<div class="field"><label>Seu WhatsApp <span class="req">*</span></label><input class="input input-lg" name="contact_phone" inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999" value="' + esc(d.contact_phone ? App.phoneFmt(d.contact_phone) : '') + '"></div>' +
+          '<label class="toggle mt-2 mb-3"><input type="checkbox" name="prefers_whatsapp"' + (d.prefers_whatsapp ? ' checked' : '') + '><span></span><b>Prefiro ser contatado por WhatsApp</b></label>' +
+          '<div class="field"><label>E-mail de contato <span class="req" id="ct-req"' + (d.prefers_whatsapp ? ' hidden' : '') + '>*</span><small class="muted" id="ct-opt"' + (d.prefers_whatsapp ? '' : ' hidden') + '>(opcional)</small></label><input class="input input-lg" name="contact_email" type="email" inputmode="email" autocomplete="email" placeholder="voce@email.com" value="' + esc(d.contact_email) + '"></div>' + nav();
       } else if (st.k === 'reach') {
         var co = o.co, opts2 = [];
         for (var n = 1; n <= co.max_brokers; n++) opts2.push(n);
@@ -296,9 +323,15 @@
         rows.push(['Onde', [d.neighborhood, d.city && d.city + '/' + d.state].filter(Boolean).join(', ')]);
         if (d.buyer_city) rows.push(['Mora em', d.buyer_city + (d.buyer_state ? '/' + d.buyer_state : '')]);
         rows.push(['Valor', (d.price_min ? 'R$ ' + d.price_min + ' a ' : 'até ') + 'R$ ' + d.price_max]);
-        FIELD_STEPS.forEach(function (f) { if (fieldLabel(f)) rows.push([o.fields[f].label || f, fieldLabel(f)]); });
-        rows.push(['Corretores', 'Até ' + d.max_contacts]);
-        rows.push(['Receber contatos por', d.active_days + ' dias']);
+        FIELD_STEPS.forEach(function (f) {
+          if (fieldLabel(f)) rows.push([o.fields[f].label || f, fieldLabel(f)]);
+          if (f === 'down_payment' && (o.sale_stages || []).length) {
+            var sg = d.depends_on_sale && o.sale_stages.filter(function (x) { return x.value === d.sale_stage; })[0];
+            rows.push(['Depende de venda', d.depends_on_sale ? 'Sim' + (sg ? ' · ' + sg.label : '') : 'Não']);
+          }
+        });
+        if (d.contact_phone) rows.push(['WhatsApp', App.phoneFmt(d.contact_phone) + (d.prefers_whatsapp ? ' (preferido)' : '')]);
+        if (d.contact_email) rows.push(['E-mail', d.contact_email + (d.prefers_whatsapp ? '' : ' (preferido)')]);
         h += '<h2 class="q-title">Confira seu pedido</h2><div class="card">' + rows.map(function (r) {
           return '<div class="kv"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>';
         }).join('') + (d.description ? '<div class="kv"><span>Observações</span><b>' + esc(d.description) + '</b></div>' : '') +
@@ -328,7 +361,16 @@
         d.buyer_city = nc; d.buyer_state = ns;
       }
       else if (st.k === 'price') { d.price_max = $('[name=price_max]', view).value; d.price_min = $('[name=price_min]', view).value; }
-      else if (st.k === 'notes') { d.description = $('[name=description]', view).value.trim(); d.prefers_whatsapp = $('[name=prefers_whatsapp]', view).checked; }
+      else if (st.k === 'notes') d.description = $('[name=description]', view).value.trim();
+      else if (st.k === 'sale') {
+        d.depends_on_sale = $('[name=dep]', view).checked;
+        var ss = $('[name=sst]:checked', view); d.sale_stage = d.depends_on_sale && ss ? ss.value : '';
+      }
+      else if (st.k === 'contact') {
+        d.contact_phone = App.digits($('[name=contact_phone]', view).value).replace(/^55(?=\d{10,11}$)/, '');
+        d.contact_email = $('[name=contact_email]', view).value.trim();
+        d.prefers_whatsapp = $('[name=prefers_whatsapp]', view).checked;
+      }
       else if (st.k === 'review') { var cs = $('[name=consent]', view); d.consent = cs ? cs.checked : false; }
       saveDraft();
     }
@@ -351,6 +393,14 @@
       if (st.k === 'price') {
         if (!App.digits(d.price_max) || +App.digits(d.price_max) < 1000) return bad('Informe até quanto pretende pagar.');
         if (d.price_min && +App.digits(d.price_min) > +App.digits(d.price_max)) return bad('O valor mínimo passou do máximo.');
+      }
+      if (st.k === 'sale' && d.depends_on_sale && !d.sale_stage) return bad('Escolha o estágio atual da venda do seu imóvel.');
+      if (st.k === 'contact') {
+        var ph = d.contact_phone || '';
+        if (ph.length < 10 || ph.length > 11 || +ph.slice(0, 2) < 11) return bad(ph ? 'Informe um WhatsApp válido com DDD.' : 'Informe seu WhatsApp para os corretores entrarem em contato.');
+        if (!d.contact_email && !d.prefers_whatsapp) return bad('Informe seu e-mail: você preferiu não ser contatado por WhatsApp.');
+        if (d.contact_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.contact_email)) return bad('Informe um e-mail válido.');
+        App.LS.set('contact', { phone: ph, email: d.contact_email });
       }
       if (st.k === 'review' && !editId && !d.consent) return bad('Para enviar, aceite os termos e o compartilhamento dos seus dados.');
       return true;
@@ -400,6 +450,13 @@
           saveDraft();
         }, function (e) { hg.classList.remove('is-loading'); App.toast(e.message, 'error'); });
       });
+      var cph = $('[name=contact_phone]', view);
+      if (cph) cph.addEventListener('input', function () { cph.value = App.phoneFmt(App.digits(cph.value).slice(0, 11)); });
+      var cwa = $('[name=prefers_whatsapp]', view);
+      if (cwa && $('#ct-req', view)) cwa.addEventListener('change', function () { $('#ct-req', view).hidden = cwa.checked; $('#ct-opt', view).hidden = !cwa.checked; });
+      var dep = $('[name=dep]', view);
+      if (dep) dep.addEventListener('change', function () { $('#sale-box', view).hidden = !dep.checked; collect(st); });
+      $$('[name=sst]', view).forEach(function (x) { x.addEventListener('change', function () { collect(st); }); });
       var hs = $('#hm-same', view);
       if (hs) hs.addEventListener('click', function () { $('[name=buyer_city]', view).value = d.city; $('[name=buyer_state]', view).value = d.state; d.buyer_lat = null; d.buyer_lng = null; });
       var inp = $('input#qv', view) || $('#area', view);
@@ -421,6 +478,8 @@
       b.price_min = App.digits(d.price_min); b.price_max = App.digits(d.price_max);
       b.max_contacts = +d.max_contacts; b.active_days = +d.active_days;
       b.consent = !!d.consent; b.prefers_whatsapp = !!d.prefers_whatsapp;
+      b.contact_phone = d.contact_phone || ''; b.contact_email = d.contact_email || '';
+      if ((o.sale_stages || []).length) { b.depends_on_sale = !!d.depends_on_sale; b.sale_stage = d.depends_on_sale ? d.sale_stage || '' : ''; }
       if (d.buyer_city || d.buyer_state) { b.buyer_city = d.buyer_city; b.buyer_state = d.buyer_state; if (d.buyer_lat) { b.buyer_lat = d.buyer_lat; b.buyer_lng = d.buyer_lng; } }
       return b;
     }
@@ -431,7 +490,7 @@
       for (var k = 0; k < steps.length; k++) {
         var s = steps[k];
         if ((m && s.k === 'q' && String(s.q.id) === m[1]) || (s.k === 'field' && s.f === f) || (s.k === 'type' && f === 'category_id') ||
-          (s.k === 'where' && ['cep', 'state', 'city', 'neighborhood'].indexOf(f) > -1) || (s.k === 'home' && /^buyer_/.test(f)) || (s.k === 'price' && /^price/.test(f)) ||
+          (s.k === 'where' && ['cep', 'state', 'city', 'neighborhood'].indexOf(f) > -1) || (s.k === 'home' && /^buyer_/.test(f)) || (s.k === 'contact' && /^contact_/.test(f)) || (s.k === 'sale' && (f === 'sale_stage' || f === 'depends_on_sale')) || (s.k === 'price' && /^price/.test(f)) ||
           (s.k === 'rooms' && ['bedrooms', 'parking', 'area_m2'].indexOf(f) > -1) || (s.k === 'reach' && ['max_contacts', 'active_days'].indexOf(f) > -1)) { i = k; draw(); return; }
       }
     }

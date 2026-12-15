@@ -260,6 +260,7 @@
       (mode === 'pro' ? '<div class="section-title">Corretor</div><div class="list card-list">' +
         item('data-go="/p/cadastro"', 'id-card', 'Cadastro de corretor', 'CRECI, região de atuação e documentos') +
         item('data-go="/p/contatos"', 'contact-round', 'Meus leads', 'Contatos desbloqueados e andamento') +
+        (App.propsOn() ? item('data-go="/p/interessados"', 'heart-handshake', 'Leads de imóveis', 'Interessados nos seus imóveis e nos da plataforma') : '') +
         (App.brokersPost() ? item('data-go="/p/imoveis"', 'building-2', 'Meus imóveis', 'Anúncios, fotos e interessados') : '') +
         (App.coinsOn() ? item('data-go="/p/carteira"', 'wallet', App.payOn() ? 'Carteira e recargas' : 'Saldo e extrato') : '') +
         item('data-go="/notificacoes"', 'bell', 'Avisos', '', '<i class="dot-inline" data-unread hidden></i>' + ic('chevron-right', 'muted')) + '</div>'
@@ -464,6 +465,11 @@
       if (j.simulations_linked) App.toast('Sua simulação foi salva na sua conta.', 'success');
       else if (claims.length) App.api('/simulator/claim', { method: 'POST', silent: true, data: { tokens: claims } }).then(function (r) { if (r.linked) App.toast('Sua simulação foi salva na sua conta.', 'success'); }).catch(function () {});
       App.LS.set('sim_claims', null); App.LS.set('sim_prefill', null);
+      if (App.LS.get('pending_interest', null)) {
+        App.LS.set('pending_interest', null);
+        if (j.interest_error) App.toast(j.interest_error, 'error');
+        else if (j.interest) App.toast(j.interest.already ? 'Você já tinha registrado interesse neste imóvel.' : 'Interesse registrado! Em breve o corretor irá entrar em contato com você.', 'success');
+      }
       var next = App.LS.get('after_login', null);
       App.LS.set('after_login', null);
       // pedido montado antes do login: envia agora

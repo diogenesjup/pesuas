@@ -284,7 +284,7 @@
   App.current = null;
   /* Telas abertas sem conta (igual ao site): navegar, ver categorias e montar o pedido.
      As demais pedem login e voltam para onde a pessoa estava. */
-  App.PUBLIC = ['/c/inicio', '/c/pedir', '/imoveis', '/imovel/:ref', '/favoritos', '/perto-de-mim', '/simulador', '/seja-corretor', '/seja-profissional', '/pagina/:slug', '/conta', '/entrar', '/entrar/codigo', '/entrar/cadastro', '/entrar/senha'];
+  App.PUBLIC = ['/c/inicio', '/c/pedir', '/imoveis', '/imovel/:ref', '/favoritos', '/match', '/perto-de-mim', '/simulador', '/seja-corretor', '/seja-profissional', '/pagina/:slug', '/conta', '/entrar', '/entrar/codigo', '/entrar/cadastro', '/entrar/senha'];
   /** Leva para o login e guarda o destino (rota do app). */
   App.requireLogin = function (next, replace) {
     App.LS.set('after_login', next || null);
