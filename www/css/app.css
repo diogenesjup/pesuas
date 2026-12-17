@@ -1399,3 +1399,25 @@ body.px-map-on .sc-fab, body.pd-on .sc-fab, body.no-tabs .sc-fab { display: none
 .mx-desc { font-size: 14.5px; color: var(--fg-2); line-height: 1.6; white-space: pre-line; margin: 0; }
 .mx-sfoot { position: sticky; bottom: 0; display: flex; gap: 10px; padding: 12px 16px calc(var(--safe-bottom) + 12px); background: #fff; border-top: 1px solid var(--line); }
 .mx-sfoot .btn { flex: 1; }
+
+/* ===== 17/12/2026: guia de fotos, vídeo do imóvel e banners nas telas de imóveis ===== */
+.pf-guide { border: 1px solid var(--line, #E4E4E7); border-radius: 16px; background: #fff; margin: 0 0 12px; }
+.pf-guide summary { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.pf-guide summary::-webkit-details-marker { display: none; }
+.pf-guide summary b { display: block; font-size: 14px; }
+.pf-guide summary small { display: block; font-size: 12.5px; color: var(--muted, #71717A); }
+.pf-guide-ic { width: 38px; height: 38px; border-radius: 12px; background: #E8F2FA; color: #1577B6; display: grid; place-items: center; flex-shrink: 0; }
+.pf-guide-ic .ic { width: 20px; height: 20px; }
+.pf-guide .pf-guide-chev { width: 18px; height: 18px; color: var(--muted, #71717A); transition: transform .2s; }
+.pf-guide[open] .pf-guide-chev { transform: rotate(180deg); }
+.pf-guide ol { margin: 0; padding: 0 16px 14px 34px; display: grid; gap: 7px; font-size: 13.5px; line-height: 1.45; list-style: decimal; }
+.pf-guide li::marker { color: #1577B6; font-weight: 700; }
+.pd-video { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #0C2233 center / cover no-repeat; border: 0; padding: 0; }
+.pd-video video { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pd-video-btn { cursor: pointer; color: #fff; }
+.pd-video-btn::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,.55)); }
+.pd-video-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 62px; height: 62px; border-radius: 50%; background: rgba(255,255,255,.95); color: #E11D48; display: grid; place-items: center; box-shadow: 0 10px 30px -8px rgba(0,0,0,.5); }
+.pd-video-play .ic { width: 28px; height: 28px; fill: currentColor; margin-left: 3px; }
+.pd-video-btn small { position: absolute; left: 14px; bottom: 12px; font-weight: 700; font-size: 13px; }
+.pd-ads { display: flex; flex-direction: column; gap: 10px; }
+.px-ads { margin-bottom: 12px; display: flex; flex-direction: column; gap: 10px; }

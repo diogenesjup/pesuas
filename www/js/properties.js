@@ -134,10 +134,13 @@
         pages = j.meta.pages;
         $('#px-total', view).textContent = j.meta.total + (j.meta.total === 1 ? ' imóvel' : ' imóveis') + (F.deal === 'aluguel' ? ' para alugar' : ' à venda');
         var html = j.data.map(function (x) { return App.propCard(x); }).join('');
+        // banner de anúncio da lista (Admin > Banners > Lista de imóveis), só na 1ª página e com resultado
+        if (reset && html && (j.banners || []).length) html = '<div class="px-ads">' + j.banners.map(App.bannerStrip).join('') + '</div>' + html;
         if (reset) list.innerHTML = html || App.empty('search-x', 'Nenhum imóvel encontrado', 'Tente mudar a região ou tirar alguns filtros.', '<button class="btn btn-outline mt-3" id="px-clear0">Limpar filtros</button>');
         else list.insertAdjacentHTML('beforeend', html);
         more.innerHTML = page < pages ? '<button class="btn btn-outline btn-block" id="px-next">Carregar mais</button>' : '';
         App.paintIcons(view); App.bindPropCards(list);
+        if (reset) $$('.px-ads [data-link]', list).forEach(function (b) { b.addEventListener('click', function () { App.openLink(b.dataset.target, b.dataset.link); }); });
         var c0 = $('#px-clear0', view); if (c0) c0.addEventListener('click', clearAll);
         var n = $('#px-next', view); if (n) n.addEventListener('click', function () { page++; App.busy(n, Promise.resolve()); load(false); });
       }).catch(function (e) { if (reset) { list.innerHTML = App.errorBox(e); App.paintIcons(list); } }).then(function () { loading = false; });
@@ -346,8 +349,14 @@
         (!rent && App.simOn && App.simOn() ? '<button class="pd-simlink" data-go="/simulador?valor=' + Math.round(+x.price || 0) + '">' + ic('calculator', 'ic-sm') + ' Simular financiamento deste imóvel' + ic('chevron-right', 'ic-sm') + '</button>' : '') + '</div></section>' +
         // no imóvel
         ((x.features || []).length ? '<section class="pd-sec"><h2>No imóvel</h2><div class="pd-feats">' + x.features.map(function (f) { return '<span>' + ic('check', 'ic-sm') + esc(f) + '</span>'; }).join('') + '</div></section>' : '') +
+        // vídeo (opcional): no app o YouTube/Vimeo abre fora, arquivo .mp4 toca aqui
+        (x.video ? '<section class="pd-sec"><h2>Vídeo do imóvel</h2>' + (x.video.type === 'file'
+          ? '<div class="pd-video"><video src="' + esc(x.video.src) + '" controls preload="metadata" playsinline></video></div>'
+          : '<button class="pd-video pd-video-btn" id="pd-video" style="' + (x.video.thumb ? 'background-image:url(' + esc(x.video.thumb) + ')' : '') + '"><span class="pd-video-play">' + ic('play') + '</span><small>Assistir no ' + (x.video.provider === 'vimeo' ? 'Vimeo' : 'YouTube') + '</small></button>') + '</section>' : '') +
         // descrição
         (x.description ? '<section class="pd-sec"><h2>Sobre o imóvel</h2><p class="pd-desc clamp" id="pd-desc">' + esc(x.description) + '</p><button class="link-btn mt-2" id="pd-more" hidden>Ler mais ' + ic('chevron-down', 'ic-sm') + '</button></section>' : '') +
+        // banners de anúncio (Admin > Banners > Página do imóvel)
+        ((x.banners || []).length ? '<section class="pd-sec pd-ads">' + x.banners.map(App.bannerStrip).join('') + '</section>' : '') +
         // localização
         (x.lat ? '<section class="pd-sec"><h2>Localização</h2><p class="pd-addr2">' + esc([x.neighborhood, x.city && x.city + '/' + x.state].filter(Boolean).join(', ')) + '</p><div class="pd-map" id="pd-map"><span class="pd-map-tag">' + ic('expand', 'ic-sm') + ' Abrir no mapa</span></div><p class="hint mt-2">A localização é aproximada. O endereço completo é informado pelo anunciante.</p></section>' : '') +
         // anunciante + contato
@@ -380,6 +389,8 @@
       tr.addEventListener('click', function (e) { var im = e.target.closest('[data-ph]'); if (im) App.photoViewer(ph, +im.dataset.ph, x.title); });
       $('#pd-count', view).addEventListener('click', function () { App.photoViewer(ph, Math.round(tr.scrollLeft / tr.clientWidth), x.title); });
       var sim = $('#pd-sim', view); if (sim) App.bindPropCards(sim);
+      var vb = $('#pd-video', view); if (vb) vb.addEventListener('click', function () { App.openExternal(x.video.url); });
+      $$('.pd-ads [data-link]', view).forEach(function (b) { b.addEventListener('click', function () { App.openLink(b.dataset.target, b.dataset.link); }); });
       var desc = $('#pd-desc', view), more = $('#pd-more', view);
       if (desc && desc.scrollHeight > desc.clientHeight + 4) {
         more.hidden = false;
@@ -536,7 +547,7 @@
     var view = App.screen({ title: isNew ? 'Anunciar imóvel' : 'Editar anúncio', back: true, noTabs: true, html: App.loading() });
     if (!App.propsOn()) { off(view); return; }
     var c = App.propCfg(), ufs = (S.config && S.config.ufs) || [];
-    var x = { deal: 'venda', category_id: '', title: '', description: '', price: '', condo_fee: '', iptu: '', area_m2: '', bedrooms: '', suites: '', bathrooms: '', parking: '', features: [], cep: '', street: '', show_street: false, neighborhood: '', city: '', state: 'SP', photo_items: [] };
+    var x = { deal: 'venda', category_id: '', title: '', description: '', video_url: '', price: '', condo_fee: '', iptu: '', area_m2: '', bedrooms: '', suites: '', bathrooms: '', parking: '', features: [], cep: '', street: '', show_street: false, neighborhood: '', city: '', state: 'SP', photo_items: [] };
     (isNew ? Promise.resolve(null) : App.api('/pro/properties/' + p.id)).then(function (j) {
       if (j) x = Object.assign(x, j.data);
       draw();
@@ -548,7 +559,7 @@
       var n = function (name, label) { return '<div class="field"><label>' + label + '</label><input class="input" name="' + name + '" inputmode="numeric" value="' + esc(val(x[name])) + '"></div>'; };
       view.innerHTML = (isNew ? '' : '<div class="card mb-3 row-between"><span>' + App.statusPill(x.status_label, x.status_tone) + ' <small class="muted">' + esc(x.code) + '</small></span><button class="btn btn-sm btn-outline" id="pf-act">' + ic('settings-2') + ' Ações</button></div>' +
           (x.status_reason && x.status !== 'ativo' ? '<div class="warn-box mb-3">' + ic('info') + '<p>' + esc(x.status_reason) + '</p></div>' : '') +
-          '<div class="section-title">Fotos <small class="muted">(' + x.photo_items.length + ' de ' + (c.max_photos || 15) + ', a primeira é a capa)</small></div><div class="pf-photos" id="pf-photos"></div>' +
+          '<div class="section-title">Fotos <small class="muted">(' + x.photo_items.length + ' de ' + (c.max_photos || 15) + ', a primeira é a capa)</small></div>' + photoGuide(x.photo_items.length < 4) + '<div class="pf-photos" id="pf-photos"></div>' +
           '<div class="grid-2 mt-2"><label class="btn btn-outline">' + ic('image-plus') + ' Galeria<input type="file" accept="image/*" multiple hidden id="pf-file"></label>' +
           '<label class="btn btn-outline">' + ic('camera') + ' Câmera<input type="file" accept="image/*" capture="environment" hidden id="pf-cam"></label></div>' +
           '<div class="section-title">Dados do imóvel</div>') +
@@ -557,6 +568,7 @@
         '<div class="field"><label>Tipo de imóvel</label><select class="input" name="category_id"><option value="">Escolha</option>' + types.map(function (t) { return '<option value="' + t.id + '"' + (String(x.category_id) === String(t.id) ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select></div>' +
         '<div class="field"><label>Título do anúncio</label><input class="input" name="title" maxlength="160" value="' + esc(x.title) + '" placeholder="Ex.: Apartamento com varanda perto do metrô"></div>' +
         '<div class="field"><label>Descrição</label><textarea class="input" name="description" rows="5" maxlength="5000">' + esc(val(x.description)) + '</textarea></div>' +
+        '<div class="field"><label>Vídeo do imóvel <small class="muted">(opcional)</small></label><input class="input" name="video_url" type="url" inputmode="url" maxlength="255" value="' + esc(val(x.video_url)) + '" placeholder="Link do YouTube, Vimeo ou .mp4"><small class="hint">Não é obrigatório. Se tiver um tour em vídeo, cole o link.</small></div>' +
         '<div class="field"><label id="pf-pl">' + (x.deal === 'aluguel' ? 'Aluguel por mês (R$)' : 'Preço de venda (R$)') + '</label><input class="input" name="price" inputmode="numeric" value="' + esc(mm(x.price)) + '"></div>' +
         '<div class="grid-2"><div class="field"><label>Condomínio (R$/mês)</label><input class="input" name="condo_fee" inputmode="numeric" value="' + esc(mm(x.condo_fee)) + '"></div>' +
         '<div class="field"><label>IPTU (R$/mês)</label><input class="input" name="iptu" inputmode="numeric" value="' + esc(mm(x.iptu)) + '"></div></div>' +
@@ -569,10 +581,17 @@
         '<div class="grid-uf"><div class="field"><label>UF</label><select class="input" name="state">' + ufs.map(function (u) { return '<option' + (x.state === u ? ' selected' : '') + '>' + u + '</option>'; }).join('') + '</select></div>' +
         '<div class="field"><label>Cidade</label><input class="input" name="city" value="' + esc(val(x.city)) + '"></div></div>' +
         '<button class="btn btn-primary btn-lg btn-block" type="submit">' + ic('save') + (isNew ? ' Salvar e adicionar fotos' : ' Salvar alterações') + '</button></form>' +
-        (isNew ? '<p class="hint center mt-3">' + ic('info', 'ic-sm') + ' Depois de salvar você adiciona as fotos.</p>' : '');
+        (isNew ? '<p class="hint center mt-3">' + ic('info', 'ic-sm') + ' Depois de salvar você adiciona as fotos.</p>' + photoGuide(true) : '');
       App.paintIcons(view);
       bind();
       if (!isNew) drawPhotos();
+    }
+    // guia de fotos (Admin > Regras > Imóveis > Guia de fotos do anúncio)
+    function photoGuide(open) {
+      var g = c.photo_guide || [];
+      if (!g.length) return '';
+      return '<details class="pf-guide"' + (open ? ' open' : '') + '><summary><span class="pf-guide-ic">' + ic('camera') + '</span><span class="flex-1"><b>Como fotografar o imóvel</b><small>Siga o guia: boas fotos trazem mais contatos.</small></span>' + ic('chevron-down', 'pf-guide-chev') + '</summary>' +
+        '<ol>' + g.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ol></details>';
     }
     function drawPhotos() {
       var box = $('#pf-photos', view); if (!box) return;
@@ -616,7 +635,7 @@
       });
       f.addEventListener('submit', function (e) {
         e.preventDefault();
-        var data = { deal: deal, category_id: f.category_id.value, title: f.title.value.trim(), description: f.description.value.trim(),
+        var data = { deal: deal, category_id: f.category_id.value, title: f.title.value.trim(), description: f.description.value.trim(), video_url: f.video_url.value.trim(),
           price: App.digits(f.price.value), condo_fee: App.digits(f.condo_fee.value), iptu: App.digits(f.iptu.value),
           area_m2: f.area_m2.value, bedrooms: f.bedrooms.value, suites: f.suites.value, bathrooms: f.bathrooms.value, parking: f.parking.value,
           features: $$('[data-ft].is-active', f).map(function (b) { return b.dataset.ft; }),
